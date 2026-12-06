@@ -28,7 +28,7 @@ jobs:
       - name: Prepare static artifact
         run: |
           mkdir -p _site
-          cp -R index.html favicon.svg resume.pdf _astro .nojekyll _site/
+          cp -R index.html favicon.svg resume.pdf _astro .nojekyll 3d try-3d.html _site/
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
