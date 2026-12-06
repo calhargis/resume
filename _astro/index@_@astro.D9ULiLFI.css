@@ -1436,6 +1436,20 @@ select {
     margin-left: auto;
   }
 }
+@media (min-width: 761px) and (max-width: 1023px) {
+  .topbar__try3d {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 1rem;
+    background: #0d0221eb;
+  }
+  .topbar__try3d:hover,
+  .topbar__try3d:focus-visible {
+    background:
+      linear-gradient(#ff2e631a, #ff2e631a),
+      #0d0221eb;
+  }
+}
 @media (max-width: 760px) {
   .topbar__try3d {
     position: absolute;
