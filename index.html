@@ -197,6 +197,7 @@
           <a href="#education">Education</a> <a href="#projects">Projects</a>
           <a href="#skills">Skills</a> <a href="#resume">Resume</a>
         </nav>
+        <a class="topbar__try3d" href="try-3d.html">Try 3D</a>
       </header>
       <main>
         <section class="hero section" id="top">
@@ -1400,6 +1401,30 @@
         </div>
       </footer>
     </div>
+    <dialog
+      class="try3d-panel"
+      id="try3d-dialog"
+      aria-labelledby="try3d-title"
+      aria-describedby="try3d-body"
+    >
+      <h2 class="try3d-panel__title" id="try3d-title">Try the 3D version?</h2>
+      <p class="try3d-panel__body" id="try3d-body">
+        The 3D version needs a more powerful computer. On a phone or an older
+        laptop it may run slowly and use more battery. Are you sure you want to
+        continue?
+      </p>
+      <div class="try3d-panel__actions">
+        <a class="button button--primary" href="3d/">Continue to 3D</a>
+        <button
+          class="button button--ghost"
+          type="button"
+          data-try3d-close
+          autofocus
+        >
+          Stay here
+        </button>
+      </div>
+    </dialog>
     <script>
       (function () {
         const typePhrases = [
@@ -1726,6 +1751,36 @@
             button.classList.remove("is-glow-active");
           });
         });
+      })();
+    </script>
+    <script>
+      (function () {
+        const try3dLink = document.querySelector(".topbar__try3d");
+        const try3dDialog = document.getElementById("try3d-dialog");
+
+        if (!try3dLink || !try3dDialog || !try3dDialog.showModal) {
+          return;
+        }
+
+        try3dLink.addEventListener("click", (event) => {
+          if (
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          ) {
+            return;
+          }
+
+          event.preventDefault();
+          try3dDialog.showModal();
+        });
+
+        try3dDialog
+          .querySelector("[data-try3d-close]")
+          .addEventListener("click", () => try3dDialog.close());
+        try3dDialog.addEventListener("close", () => try3dLink.focus());
       })();
     </script>
   </body>

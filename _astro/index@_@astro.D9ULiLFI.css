@@ -1361,3 +1361,106 @@ select {
     transform: none;
   }
 }
+.topbar__try3d {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--muted);
+  font-family: Orbitron, sans-serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition:
+    color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    background-color 0.18s ease;
+}
+.topbar__try3d:hover,
+.topbar__try3d:focus-visible {
+  color: var(--text);
+  border-color: #ff2e63a3;
+  background: #ff2e631a;
+  box-shadow: 0 0 20px #ff2e6329;
+}
+.topbar__try3d:focus-visible,
+.try3d-panel .button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+.try3d-panel {
+  width: min(30rem, calc(100% - 2rem));
+  padding: 1.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  background: linear-gradient(180deg, var(--surface-strong), #0d0221f5);
+  box-shadow:
+    var(--shadow),
+    0 0 40px #21d4fd1f;
+}
+.try3d-panel::backdrop {
+  background: #070111b8;
+  backdrop-filter: blur(6px);
+}
+.try3d-panel__title {
+  margin: 0;
+  font-family: Orbitron, sans-serif;
+  font-size: clamp(1.15rem, 4vw, 1.45rem);
+  line-height: 1.2;
+}
+.try3d-panel__body {
+  margin: 0.9rem 0 0;
+  color: var(--muted);
+  line-height: 1.7;
+}
+.try3d-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.4rem;
+}
+.try3d-page {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 2rem 0;
+}
+@media (min-width: 761px) {
+  .topbar__nav {
+    margin-left: auto;
+  }
+}
+@media (max-width: 760px) {
+  .topbar__try3d {
+    position: absolute;
+    top: 1.525rem;
+    right: 0.75rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0 0.75rem;
+    border-color: #ff2e6352;
+    background:
+      linear-gradient(180deg, #ffffff0c, #ffffff05),
+      linear-gradient(120deg, #ff2e630a, #21d4fd0a);
+    font-size: 0.58rem;
+    letter-spacing: 0.1em;
+  }
+  .try3d-panel {
+    padding: 1.25rem;
+  }
+}
+@media (max-width: 349px) {
+  .topbar__try3d {
+    width: 2.75rem;
+    padding: 0;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
+  }
+}
