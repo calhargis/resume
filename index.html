@@ -1781,6 +1781,13 @@
           .querySelector("[data-try3d-close]")
           .addEventListener("click", () => try3dDialog.close());
         try3dDialog.addEventListener("close", () => try3dLink.focus());
+
+        // Back from the 3D page can restore this page with the dialog still open.
+        window.addEventListener("pageshow", (event) => {
+          if (event.persisted && try3dDialog.open) {
+            try3dDialog.close();
+          }
+        });
       })();
     </script>
   </body>
