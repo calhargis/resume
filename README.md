@@ -8,6 +8,12 @@ The site is currently published at:
 https://calhargis.github.io/resume/
 ```
 
+## Resume PDF
+
+`resume.pdf` is printed from `resume-src/resume.html` with headless Google Chrome.
+To rebuild it, run `bash resume-src/build.sh` from the top of the repository.
+See `resume-src/README.md` for how to change a line. The `resume-src/` folder is not deployed.
+
 ## GitHub Pages
 
 This repository includes a GitHub Actions Pages workflow at `.github/workflows/pages.yml`.
