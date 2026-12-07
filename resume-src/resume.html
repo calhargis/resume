@@ -7,13 +7,15 @@
   /* One US Letter page. The layout copies the old Google Doc export (measured with PDFKit):
      Times New Roman, line height 1.15, side margins 0.5 in, name 16 pt bold, bullet mark 6.8 pt in, text 24.8 pt in,
      a 0.96 pt rule under each section title. The old page had body text at 10.5 pt and one blank line between entries.
-     The City of Orem entry made the page longer, so the body is 10 pt and the gaps are 4.5 pt (see README.md). */
+     The City of Orem entry made the page longer, so the body is 10 pt and the gaps are 4.75 pt (see README.md). */
   :root {
     --fs: 10pt;        /* body text; never under 10pt (the old page: 10.5pt) */
     --side: 36pt;      /* side margins; never under 0.45in (32.4pt) */
-    --gap: 4.5pt;      /* space between entries and before a section title (the old page: one blank line, 12.075pt) */
+    --gap: 4.75pt;     /* space between entries and before a section title (the old page: one blank line, 12.075pt) */
   }
-  @page { size: 8.5in 11in; margin: 18.35pt 0 11pt 0; }  /* side margins: body padding, from --side */
+  /* bottom margin 2pt: the text ends about 11.3pt above the paper edge (the old page: 11.6pt); the small page margin
+     leaves about 9pt of room before Chrome would start a second page (build.sh refuses a second page) */
+  @page { size: 8.5in 11in; margin: 18.35pt 0 2pt 0; }  /* side margins: body padding, from --side */
   html, body { margin: 0; padding: 0; }
   body {
     font-family: "Times New Roman", Times, serif;
@@ -24,7 +26,7 @@
     -webkit-print-color-adjust: exact;
   }
   a { color: inherit; text-decoration: none; }
-  header { text-align: center; margin-bottom: calc(var(--gap) + 0.75pt); }
+  header { text-align: center; margin-bottom: calc(var(--gap) + 6pt); }
   header h1 { font-size: 16pt; font-weight: bold; margin: 0; line-height: 1.15; }
   header p { margin: 0; }
   section { margin-top: var(--gap); }
@@ -42,8 +44,9 @@
   .org { font-style: italic; }
   .title { font-weight: bold; }
   ul { list-style: none; margin: 0; padding: 0; }
-  li { position: relative; padding-left: 24.8pt; }
-  li .m { position: absolute; left: 6.8pt; }
+  /* the mark is inline (not absolutely placed), so the PDF stores each bullet in reading order, mark first */
+  li { padding-left: 24.8pt; text-indent: -18pt; }
+  li .m { display: inline-block; width: 18pt; text-indent: 0; }
 </style>
 </head>
 <body>
