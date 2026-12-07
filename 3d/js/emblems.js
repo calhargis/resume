@@ -3,7 +3,8 @@
 // with one dark rim-lit body material, one Lines (edges) and one Glows (lights). Nothing is allocated per frame.
 import * as THREE from 'three';
 import { COL, Lines, Glows } from './scene.js';
-import { cx } from './surface.mjs';
+import { cx, EMITTERS } from './surface.mjs';
+import { createSim } from './sim.mjs';
 
 const sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 const fract = (x) => x - Math.floor(x);
@@ -13,22 +14,22 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // Fix round (FIXES C3): an object shrinks away before it reaches a stage edge, so most ends `b` moved up (desk review).
 export const SHOW = {
   // Ends that touch the next start are tuned so two never show at once (the check's transit test proves both).
-  orem: [14, 3, -1.5, 2.2], front: [2.2, 2, -1.5, 2], back: [4, 2, -3, 2], data: [4, 2, -2, 2],
+  orem: [14, 3, -1.5, 2.2], front: [2.2, 2, -0.8, 2], back: [4, 2, -3, 2], data: [4, 2, -2, 2],
   kingsley: [5, 3, -2.5, 2], jobnimbus: [3, 3, -2.5, 3], familysearch: [5, 3, -2, 2.5], byura: [5, 3, -2.5, 4.5],
-  cap: [9, 3, -2, 2], screen: [4, 2, -1.3, 1.8], eeper: [7, 3, -2.5, 2], car: [4.3, 2, -0.6, 2], github: [5, 2, -1.5, 2],
+  cap: [9, 3, -2, 2], screen: [4, 2, -1.3, 1.8], eeper: [7, 3, -1.5, 2], car: [4.3, 2, -0.6, 2], github: [5, 2, -0.3, 3.5],
 };
 // Phone and tablet windows (data-win) and the emblems each one draws (FIXES D1: each object in the window next to its
 // own card). An entry is an id, or [id, scale], or [id, scale, { du, dz, h }]: scale is that window's scale (0 = the
 // automatic one, winScale) and the offset moves the emblem from its desktop place in that window only (FIXES D2).
 export const WINDOWS = {
-  D1: ['orem'],
-  D2b: [['front', 0, { du: -2 }], ['back', 0, { du: 2.5, h: -1 }], 'data'],
-  D3: [['kingsley', 0, { du: -4, dz: 4 }]],
+  D1: [['orem', 0, { du: -0.8, h: 0.5 }]],
+  D2b: [['front', 0, { du: -2.4 }], ['back', 0, { du: 2.5, h: -1 }], 'data'],
+  D3: [['kingsley', 2.0, { du: -4, dz: 4 }]],
   D4a: [['jobnimbus', 0, { du: 1, dz: 6, h: -1.5 }], ['familysearch', 2.3, { du: -0.5, dz: 2, h: -0.5 }]],
   D4c: ['byura'],
   D5b: [['cap', 0, { du: -2 }], ['screen', 1.15, { du: -2, dz: 3, h: 0.6 }]],
-  D6: [['eeper', 0, { du: -0.6, h: 0.7 }]],
-  D7b: ['car', ['github', 2.5, { du: -1, h: -0.8 }]],
+  D6: [['eeper', 1.8, { du: -1.8, h: 0.9 }]],
+  D7b: [['car', 0, { du: 1.5, h: 0.5 }], ['github', 2.8, { du: -1.5, h: -1.2 }]],
 };
 export const SHORT_WIN = 200;                           // a window under this CSS height (a phone on its side) is short (FIXES D3)
 // Capacities for all 13 emblems at once (the warm-up draws every one). EMBLEMS 3.3.
@@ -45,8 +46,8 @@ export const NARROW_ASPECT = 0.8;                       // a box narrower than t
 //   light [x, y, z, size, col, k, g]
 // Colours: cyan pink amber violet coral muted text. A leading '+' makes a glow part (it shines in its own colour, like
 // the molecule's bonds); '+amber@0.5' sets its glow factor. On a body part 'violet@0.35' weakens its rim (a big face
-// seen edge-on, as the cap's board, would otherwise fill with the rim colour). g = 1 marks a moving part: it takes motion()'s out.g1.
-// motion(e, t, out, still, vis): writes out.g1 (Matrix4), out.lineA[i] / out.loopA[i] (alpha of line / loop tuple i),
+// seen edge-on, as the cap's board, would otherwise fill with the rim colour). g = 1, 2 or 3 marks a moving part: it takes motion()'s out.g[g - 1]
+// (out.g1 is out.g[0]). motion(e, t, out, still, vis): writes out.g[0..2] (Matrix4), out.lineA[i] / out.loopA[i] (alpha of line / loop tuple i),
 // out.lineOff (local xyz offset of line tuple i, 3 floats each), out.lightK[i] (k of light i) and out.lightP (local xyz
 // of each light, 3 floats each). Pure in t. still = reduced motion: write the emblem's named still. vis = the emblem's
 // fade (1 in a phone window). Every out value starts at the tuple's own value (offsets at 0) each frame.
@@ -82,24 +83,27 @@ const rect = (x0, y0, x1, y1, z, col, a) => [[x0, y0, z, x1, y0, z, col, a, 0], 
 
 const SCR_BARS = [[-0.45, 0.35, 'cyan'], [0, 0.6, 'pink'], [0.45, 0.85, 'amber']];   // the screen's bars: x, height, colour
 const KS_WIN =[[-0.55, -0.2], [0.55, -0.2], [0.55, -0.7], [-0.55, -0.7]];   // the house's windows, in lighting order
-const GIT_B = [[-0.45, -0.2], [-0.1, 0.3], [0.4, 0.3], [0.9, -0.2]];
-const GIT_RUN = [[-0.9, -0.2], ...GIT_B];
+const GIT_MAIN = [-1.2, -0.6, 0, 0.6, 1.2], GIT_Y = -0.25;   // five commits on main, 0.6 apart
+const GIT_B = [[-0.6, GIT_Y], [-0.05, 0.35], [0.65, 0.35], [1.2, GIT_Y]];   // the branch: leaves at commit 2, two commits, merges at commit 5
+const GIT_RUN = [[-1.2, GIT_Y], ...GIT_B];
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4();
 function carEmblem(N) {                                 // N = +1: the nose is at local +x; -1: at local -x
   const zs = [-1.3, -0.78, -0.26, 0.26, 0.78, 1.3];
   // Fix round: dark violet body and cabin with cyan outlines (the cyan faces read pale); a low, long cabin (it read as a pickup);
   // du 0.8 -> 0.2 (it left by the right edge at full size as the eye swings to D7c).
-  return { id: 'car', card: 'D7b', face: 'D7b', at: { du: 0.2, dz: -3.0, h: 2.6 }, scale: 0.7, tilt: -0.15, bob: 0.05, sway: 0,
-    box: [[0, -0.1, 0, 1.7, 0.3, 0.8, 'violet@0.5', 'cyan', 0], [-0.15 * N, 0.14, 0, 0.95, 0.18, 0.66, 'violet@0.5', 'cyan', 0]],   // body; cabin set back from the nose
+  return { id: 'car', card: 'D7b', face: 'D7b', at: { du: 0.2, dz: -3.0, h: 2.9 }, scale: 0.78, tilt: -0.15, bob: 0.05, sway: 0,
+    box: [[0, -0.1, 0, 1.7, 0.3, 0.8, 'violet@0.25', 'cyan', 0], [-0.15 * N, 0.14, 0, 0.8, 0.18, 0.66, 'violet@0.25', 'cyan', 0]],   // body; cabin set back from the nose
+    loop: [-0.55, 0.55].flatMap((x) => [-0.49, 0.49].map((z) => [x, -0.25, z, 0.17, 12, 'xy', 'cyan', 0.8, 0])),   // FIXES-2 S2: wheels
     rod: [-0.55, 0.55].flatMap((x) => [-0.42, 0.42].map((z) => [x, -0.25, z - 0.06, x, -0.25, z + 0.06, 0.17, 'muted', 0])),
     light: [[0.86 * N, -0.08, 0.25, 0.06, 'amber', 0.8, 0], [0.86 * N, -0.08, -0.25, 0.06, 'amber', 0.8, 0],
       [-0.86 * N, -0.05, 0.28, 0.07, 'pink', 1.0, 0], [-0.86 * N, -0.05, -0.28, 0.07, 'pink', 1.0, 0]],
     line: [[-0.86 * N, -0.02, -0.3, -0.86 * N, -0.02, 0.3, 'pink', 0.9, 0],                                 // 0: tail strip
-      ...zs.map((z) => [-1.3, -0.45, z, 1.3, -0.45, z, 'violet', 0.45, 0]),                              // 1..6: the grid along x
-      ...zs.map(() => [0, -0.45, -1.3, 0, -0.45, 1.3, 'violet', 0.45, 0])],                              // 7..12: along z, moved by motion
+      ...[-0.33, 0.33].flatMap((z) => [[0.4 * N, 0.05, z, 0.25 * N, 0.23, z, 'cyan', 0.8, 0], [-0.78 * N, 0.05, z, -0.55 * N, 0.23, z, 'cyan', 0.8, 0]]),   // 1..4: windscreen, rear window
+      ...zs.map((z) => [-1.3, -0.45, z, 1.3, -0.45, z, 'violet', 0.45, 0]),                              // 5..10: the grid along x
+      ...zs.map(() => [0, -0.45, -1.3, 0, -0.45, 1.3, 'violet', 0.45, 0])],                              // 11..16: along z, moved by motion
     motion(e, t, out, still) {                          // the lines along z run from the nose to the tail
       const tt = still ? 0 : t;
-      for (let k = 0; k < 6; k++) out.lineOff[(7 + k) * 3] = -N * (-1.3 + 2.6 * fract(k / 6 + 0.7 * tt / 2.6));
+      for (let k = 0; k < 6; k++) out.lineOff[(11 + k) * 3] = -N * (-1.3 + 2.6 * fract(k / 6 + 0.7 * tt / 2.6));
     } };
 }
 
@@ -120,18 +124,18 @@ export const EMBLEMS = [
       for (let k = 0; k < 3; k++) out.lightK[1 + k] = still ? 0.8 : 0.15 + 1.05 * (fract(t / 2.4 - k / 3) < 0.33 ? 1 : 0);
     } },
   // 2. Frontend: a browser window with a phone in front (EMBLEMS 2.2)
-  // Fix round: scale 0.6 -> 0.85, du 3.4 -> 2.6, h 5.6 -> 6.2; slabs 0.22 deep (the rim shows a side), so the face
-  // lines and lights moved to the new front faces (z 0.12 and 0.37); the phone has a home bar, not a fourth list line;
-  // the loading lines change 0.1 -> 1.0 (0.35 -> 0.9 did not show at this size).
-  { id: 'front', card: 'D2a', face: 'D2a', at: { du: 2.6, dz: -1.0, h: 6.2 }, scale: 0.85,
-    box: [[-0.3, 0.1, 0, 2.0, 1.3, 0.22, 'cyan', 'cyan', 0], [0.85, -0.15, 0.25, 0.72, 1.3, 0.22, 'pink', 'pink', 0]],
+  // Scale 1.0, du 3.8, h 6.2 (fix rounds: 0.6 -> 0.85 -> 1.0, du 3.4 -> 2.6 -> 3.8); slabs 0.22 deep (the rim shows a side), so
+  // the face lines and lights sit on the front faces (z 0.12 and 0.37); the phone (1.5 tall) has a home bar, not a fourth
+  // list line; the loading lines change 0.1 -> 1.0 (0.35 -> 0.9 did not show at this size).
+  { id: 'front', card: 'D2a', face: 'D2a', at: { du: 3.8, dz: -1.0, h: 6.2 }, scale: 1.0,
+    box: [[-0.3, 0.1, 0, 2.0, 1.3, 0.22, 'cyan', 'cyan', 0], [0.85, -0.2, 0.25, 0.72, 1.5, 0.22, 'pink', 'pink', 0]],
     light: [[-1.15, 0.64, 0.12, 0.07, 'pink', 1.0, 0], [-1.03, 0.64, 0.12, 0.07, 'amber', 1.0, 0], [-0.91, 0.64, 0.12, 0.07, 'cyan', 1.0, 0]],
     line: [
       ...[0.35, 0.2, 0.05].map((y) => [-0.2, y, 0.12, 0.55, y, 0.12, 'cyan', 0.6, 0]),   // 0..2: the text lines that "load"
       [-1.3, 0.55, 0.12, 0.7, 0.55, 0.12, 'cyan', 0.6, 0], ...rect(-1.15, 0.0, -0.35, 0.42, 0.12, 'cyan', 0.6),
       [-1.15, -0.3, 0.12, -0.6, -0.3, 0.12, 'cyan', 0.6, 0],
-      [0.75, 0.38, 0.37, 0.95, 0.38, 0.37, 'pink', 0.7, 0], ...[0.15, -0.1].map((y) => [0.6, y, 0.37, 1.1, y, 0.37, 'pink', 0.7, 0]),
-      [0.75, -0.6, 0.37, 0.95, -0.6, 0.37, 'pink', 0.9, 0]],                            // the home bar
+      [0.75, 0.42, 0.37, 0.95, 0.42, 0.37, 'pink', 0.7, 0], ...[0.15, -0.1].map((y) => [0.6, y, 0.37, 1.1, y, 0.37, 'pink', 0.7, 0]),
+      [0.75, -0.75, 0.37, 0.95, -0.75, 0.37, 'pink', 0.9, 0]],                          // the home bar
     motion(e, t, out, still) {
       for (let k = 0; k < 3; k++) out.lineA[k] = still ? 0.75 : 0.1 + 0.9 * (fract(t / 2.4 - k / 3) < 0.33 ? 1 : 0);
     } },
@@ -144,13 +148,13 @@ export const EMBLEMS = [
     loop: [[0, 0, 0.115, 0.5, 20, 'xy', 'coral', 0.6, 1]],
     motion(e, t, out, still) { out.g1.makeRotationZ(still ? 0 : 0.5 * t); } },
   // 4. Data and hosting: a database stack beside a server tower (EMBLEMS 2.4)
-  // Fix round: scale 1 -> 1.5 (1.3 measured 136 px), du 3.0 -> 2.2 (clear of the sun), band 0.5 -> 0.25 off.
-  { id: 'data', card: 'D2c', face: 'D2c', at: { du: 2.2, dz: -2.0, h: 5.6 }, scale: 1.5,
-    rod: [...[-0.6, -0.05, 0.5].map((y) => [-0.55, y - 0.225, 0, -0.55, y + 0.225, 0, 0.55, 'cyan', 0]), [0, -0.05, 0, 0.4, -0.05, 0, 0.03, '+cyan', 0]],
+  // Scale 1.5 (1.3 measured 136 px), du 1.7, h 5.3 (clear of the sun); cylinders cyan@0.5; LEDs 0.09; band 0.25 off.
+  { id: 'data', card: 'D2c', face: 'D2c', at: { du: 1.7, dz: -2.0, h: 5.3 }, scale: 1.5,
+    rod: [...[-0.6, -0.05, 0.5].map((y) => [-0.55, y - 0.225, 0, -0.55, y + 0.225, 0, 0.55, 'cyan@0.5', 0]), [0, -0.05, 0, 0.4, -0.05, 0, 0.03, '+cyan', 0]],
     loop: [-0.825, -0.375, 0.175, 0.725].map((y) => [-0.55, y, 0, 0.555, 16, 'xz', 'cyan', 0.5, 0]),
     box: [[0.75, -0.05, 0, 0.7, 1.7, 0.7, 'violet', 'violet', 0]],
     line: [0.5, 0.2, -0.1, -0.4].map((y) => [0.55, y, 0.36, 0.95, y, 0.36, 'muted', 0.5, 0]),
-    light: [0.5, 0.2, -0.1, -0.4].map((y, k) => [0.98, y, 0.37, 0.06, k % 2 ? 'cyan' : 'amber', 1.0, 0]),
+    light: [0.5, 0.2, -0.1, -0.4].map((y, k) => [0.98, y, 0.37, 0.09, k % 2 ? 'cyan' : 'amber', 1.0, 0]),
     motion(e, t, out, still) {                          // a bright band climbs the stack; the LEDs blink
       const b = still ? 1 : Math.floor(fract(t / 2.4) * 4);
       for (let k = 0; k < 4; k++) out.loopA[k] = k === b ? 1.0 : 0.25;
@@ -160,13 +164,14 @@ export const EMBLEMS = [
   // 5. Kingsley: a gabled house with lit windows (EMBLEMS 2.5)
   // No active x1.4 on the windows (design 2.5): on the full tier the five lit panes bloomed over the whole front wall, so the
   // wall read cream, not as a dark body. The windows keep their normal glow; the active card still raises rim, edges and size.
-  // Fix round: scale 1 -> 0.8 (h 4.4 met the far line, so h stays 5.0 and the smaller house sits lower under the top bar). The cream panes read as paper cut-outs: the windows are
-  // now 0.22 panes at a low glow (+amber@0.3) with an amber light each that comes on in turn (the sign of life, as orem);
-  // the door (larger than 0.2 x 0.2) is a dark body with an amber outline (C1); the roof slope lines also on the back.
+  // Scale 0.8 (h 4.4 met the far line, so h stays 5.0 and the smaller house sits lower under the top bar). The wall is a
+  // dark body (coral@0.4) with an amber outline; the windows are dark 0.22 panes with an amber outline and an amber light
+  // each that comes on in turn (the sign of life, as orem); the door is a dark body with an amber outline (C1); the roof
+  // slope lines also on the back.
   { id: 'kingsley', card: 'D4a', face: 'D4a', at: { du: 3.9, dz: -0.5, h: 5.0 }, scale: 0.8,   // du 3.4 -> 3.9 (fix rule 2)
-    box: [[0, -0.45, 0, 1.8, 1.3, 1.2, 'coral', 'coral', 0], [0.5, 0.55, -0.2, 0.22, 0.5, 0.22, 'coral', 0, 0],
+    box: [[0, -0.45, 0, 1.8, 1.3, 1.2, 'coral@0.4', 'amber', 0], [0.5, 0.55, -0.2, 0.22, 0.5, 0.22, 'coral', 0, 0],
       [0, -0.82, 0.61, 0.32, 0.56, 0.02, 'violet', 'amber', 0],
-      ...KS_WIN.map(([x, y]) => [x, y, 0.61, 0.22, 0.22, 0.02, '+amber@0.3', 0, 0])],
+      ...KS_WIN.map(([x, y]) => [x, y, 0.61, 0.22, 0.22, 0.02, 'violet', 'amber', 0])],   // FIXES-2 S3: dark panes, amber outline
     gable: [[0, 0.2, 0, 2.2, 0.8, 1.16, 'coral', 0]],
     light: [...KS_WIN.map(([x, y]) => [x, y, 0.64, 0.15, 'amber', 0.3, 0]), [0.5, 0.84, -0.2, 0.09, 'coral', 0.8, 0]],
     line: [[-1.1, 0.2, 0.6, 0, 1.0, 0.6, 'coral', 0.7, 0], [0, 1.0, 0.6, 1.1, 0.2, 0.6, 'coral', 0.7, 0],
@@ -187,24 +192,24 @@ export const EMBLEMS = [
     rod: [[0.54, -0.34, 0.25, 1.0, -0.8, 0.25, 0.08, 'muted', 1]],
     motion(e, t, out, still) { out.g1.makeTranslation(still ? 0 : 0.3 * Math.sin(0.6 * t), 0, 0); } },
   // 7. FamilySearch: a three-generation family tree of person figures (EMBLEMS 2.7)
-  // Fix round: du -3.4 -> -2.6 (off the rail edge); heads text -> +text@0.5 (they rendered muddy grey); records 0.09 -> 0.16, k 1.2 -> 1.6.
+  // du -2.6 (off the rail edge); heads +amber@0.6, r 0.09 (grey text heads rendered muddy); records 0.22, k 2.0.
   { id: 'familysearch', card: 'D4c', face: 'D4c', at: { du: -2.6, dz: -0.5, h: 3.4 }, scale: 1.0,
-    ball: PEOPLE.flatMap(([x, y]) => [[x, y + 0.12, 0, 0.11, 0.11, 0.11, '+text@0.5', 0], [x, y - 0.08, 0, 0.18, 0.12, 0.1, 'cyan', 0]]),
+    ball: PEOPLE.flatMap(([x, y]) => [[x, y + 0.12, 0, 0.09, 0.09, 0.09, '+amber@0.6', 0], [x, y - 0.08, 0, 0.18, 0.12, 0.1, 'cyan', 0]]),
     line: [[0, -0.38, 0, -0.2], [-0.6, -0.2, 0.6, -0.2], [-0.6, -0.2, -0.6, -0.15], [0.6, -0.2, 0.6, -0.15],
       ...[1, -1].flatMap((s) => [[-0.6 * s, 0.32, -0.6 * s, 0.5], [-1.05 * s, 0.5, -0.35 * s, 0.5], [-1.05 * s, 0.5, -1.05 * s, 0.55], [-0.35 * s, 0.5, -0.35 * s, 0.55]]),
     ].map(([ax, ay, bx, by]) => [ax, ay, 0, bx, by, 0, 'cyan', 0.6, 0]),
-    light: [[0, 0, 0, 0.16, 'amber', 1.6, 1], [0, 0, 0, 0.16, 'amber', 1.6, 1], [0, 0, 0, 0.16, 'amber', 1.6, 1]],
+    light: [0, 1, 2].map(() => [0, 0, 0, 0.22, 'amber', 2.0, 1]),
     motion(e, t, out, still) {                          // amber records run down the links
       const ph = [0, 0.33, 0.66];
       for (let k = 0; k < 3; k++) {
         const f = still ? ph[k] : fract(t / 3 + ph[k]);
         along(k === 1 ? REC_B : REC_A, f, out.lightP, k * 3); out.lightP[k * 3 + 2] = 0;
-        out.lightK[k] = 1.6 * (still ? 1 : Math.sin(Math.PI * f));
+        out.lightK[k] = 2.0 * (still ? 1 : Math.sin(Math.PI * f));
       }
     } },
   // 8. BYU research assistant: a scatter chart split by a dashed line (EMBLEMS 2.8)
   // Fix round: scale 1 -> 1.15, du -3.4 -> -2.8; axes +muted -> +cyan@0.6 and the panel outline muted -> violet (chalky);
-  // the dashes are thin +amber rods (as lines they rendered cream); the line rocks 0.08 -> 0.18 rad.
+  // the dashes are thin +amber rods (as lines they rendered cream); the line rocks 0.25 rad.
   { id: 'byura', card: 'D4d', face: 'D4d', at: { du: -2.8, dz: -0.5, h: 3.4 }, scale: 1.15,
     box: [[0, 0, -0.06, 2.1, 1.6, 0.04, 'violet', 'violet', 0]],
     rod: [[-0.9, -0.65, 0, 0.95, -0.65, 0, 0.025, '+cyan@0.6', 0], [-0.9, -0.65, 0, -0.9, 0.7, 0, 0.025, '+cyan@0.6', 0],
@@ -214,15 +219,15 @@ export const EMBLEMS = [
       })],
     ball: [...[[-0.6, -0.4], [-0.35, -0.5], [-0.5, -0.15], [-0.2, -0.3], [-0.7, 0.05], [-0.3, 0.0]].map(([x, y]) => [x, y, 0.02, 0.09, 0.09, 0.09, 'cyan', 0]),
       ...[[0.2, 0.35], [0.45, 0.2], [0.6, 0.5], [0.35, 0.55], [0.7, 0.1], [0.15, 0.6]].map(([x, y]) => [x, y, 0.02, 0.09, 0.09, 0.09, 'pink', 0])],
-    motion(e, t, out, still) { out.g1.makeRotationZ(still ? 0 : 0.18 * Math.sin(0.4 * t)); } },
+    motion(e, t, out, still) { out.g1.makeRotationZ(still ? 0 : 0.25 * Math.sin(0.4 * t)); } },
   // 9. BYU degree: a graduation cap with a tassel (EMBLEMS 2.9)
   // tilt +0.12, not -0.25: the board is level, so leaning the top away from the eye showed it edge-on (a flat line) from the
   // D5b eye. At +0.12 the eye sees the board's top and the skull under it, which is what reads as a mortarboard
   // (at 0 the board's top caught the sun as a white glare; at +0.25 it hid the skull).
-  // Fix round: scale 0.9 -> 1.15; the board's rim violet -> violet@0.3 (seen edge-on its top filled with the rim colour and was
-  // the lightest face; muted, the critic's value, made it chalky white); tassel 0.2 -> 0.35 rad.
-  { id: 'cap', card: 'D5b', face: 'D5b', at: { du: -3.2, dz: -1.0, h: 5.5 }, scale: 1.15, tilt: 0.12,   // h 4.2 -> 5.0 (fix rule 1) -> 5.5 (fix round, clear of the line)
-    box: [[0, 0.25, 0, 2.26, 0.08, 2.26, 'violet@0.3', 'cyan', 0, 0, Math.PI / 4]],           // the board, a corner to +x
+  // Scale 1.35, du -2.6, h 5.8 (clear of the near line at 1280x720); the board's rim violet@0.15 (seen edge-on its top filled
+  // with the rim colour and was the lightest face; muted, the critic's value, made it chalky white); tassel 0.35 rad.
+  { id: 'cap', card: 'D5b', face: 'D5b', at: { du: -2.6, dz: -1.0, h: 5.8 }, scale: 1.35, tilt: 0.12,
+    box: [[0, 0.25, 0, 2.26, 0.08, 2.26, 'violet@0.15', 'cyan', 0, 0, Math.PI / 4]],           // the board, a corner to +x
     rod: [[0, -0.4, 0, 0, 0.21, 0, 0.62, 'violet', 0], [1.45, 0.29, 0, 1.45, -0.25, 0, 0.035, '+amber', 1]],
     ball: [[0, 0.31, 0, 0.08, 0.08, 0.08, '+amber', 0], [1.45, -0.35, 0, 0.07, 0.14, 0.07, '+amber', 1]],
     line: [[0, 0.31, 0, 1.45, 0.3, 0, 'amber', 0.8, 0]],
@@ -231,31 +236,33 @@ export const EMBLEMS = [
       out.g1.makeTranslation(1.45, 0.3, 0).multiply(_m.makeRotationZ(a)).multiply(_m2.makeTranslation(-1.45, -0.3, 0));
     } },
   // 10. Conference: a presentation screen on a tripod with a bar chart (EMBLEMS 2.10)
-  // Fix round: scale 1.6 -> 2.1 (2.0 measured 148 px), du -2.5 -> -3.0, h 3.6 -> 3.2 with a shorter tripod (the critic's 2.9 put the
-  // feet 0.54 over the ground, min 0.9); the bars are dark bodies with coloured outlines and a thin
-  // glowing top each (they were flat pastel paint); frame outline muted -> cyan, top case muted -> violet, base line text -> cyan;
-  // after the grow the bars breathe (height 0.9 .. 1.0, period 3 s; one shared motion, so all three together).
-  { id: 'screen', card: 'D5c', face: 'D5c', at: { du: -3.0, dz: -1.0, h: 3.2 }, scale: 2.1,
-    box: [[0, 0.35, 0, 1.9, 1.15, 0.05, 'violet', 'cyan', 0], [0, 0.96, 0, 2.0, 0.1, 0.1, 'violet', 0, 0],
-      ...SCR_BARS.map(([x, hh, c]) => [x, -0.1 + hh / 2, 0.05, 0.24, hh, 0.06, 'violet', c, 1])],
+  // Scale 2.1 (2.0 measured 148 px), du -3.0, h 2.5, tilt 0, with a short tripod (feet at -0.6), so the screen's top sits
+  // 40 px or more under the top bar and the body 0.9 over the ground; the bars are dark bodies with coloured outlines and a
+  // thin glowing top each (they were flat pastel paint); frame and top case outlined cyan, base line cyan.
+  // After the grow each bar breathes on its own (height 0.7 .. 1.0, period 3 s, 1 s apart: motion groups 1 to 3).
+  { id: 'screen', card: 'D5c', face: 'D5c', at: { du: -3.0, dz: -1.0, h: 2.5 }, scale: 2.1, tilt: 0,
+    box: [[0, 0.35, 0, 1.9, 1.15, 0.05, 'violet', 'cyan', 0], [0, 0.96, 0, 2.0, 0.1, 0.1, 'violet', 'cyan', 0],
+      ...SCR_BARS.map(([x, hh, c], k) => [x, -0.1 + hh / 2, 0.05, 0.24, hh, 0.06, 'violet', c, k + 1])],
     line: [[-0.7, -0.1, 0.08, 0.7, -0.1, 0.08, 'cyan', 0.6, 0]],
-    rod: [[0, -0.22, -0.02, 0, -0.95, -0.02, 0.03, 'muted', 0],                                          // a shorter tripod (fix round:
-      ...[[-0.42, -0.95, 0.18], [0.42, -0.95, 0.18], [0, -0.95, -0.42]].map(([x, y, z]) => [0, -0.65, -0.02, x, y, z, 0.025, 'muted', 0]),   // feet -1.1 -> -0.95)
-      ...SCR_BARS.map(([x, hh, c]) => [x - 0.12, -0.1 + hh, 0.085, x + 0.12, -0.1 + hh, 0.085, 0.022, '+' + c, 1])],
-    motion(e, t, out, still, vis) {                     // the bars grow with the fade-in, then breathe (reduced motion: they hold)
-      const k = Math.max(0.001, sm(vis)) * (still ? 1 : 0.95 + 0.05 * Math.sin(2 * Math.PI * t / 3));
-      out.g1.makeTranslation(0, -0.1, 0).multiply(_m.makeScale(1, k, 1)).multiply(_m2.makeTranslation(0, 0.1, 0));
+    rod: [[0, -0.22, -0.02, 0, -0.6, -0.02, 0.03, 'muted', 0],                                           // the tripod, feet at -0.6
+      ...[[-0.42, -0.6, 0.18], [0.42, -0.6, 0.18], [0, -0.6, -0.42]].map(([x, y, z]) => [0, -0.4, -0.02, x, y, z, 0.025, 'muted', 0]),
+      ...SCR_BARS.map(([x, hh, c], k) => [x - 0.12, -0.1 + hh, 0.085, x + 0.12, -0.1 + hh, 0.085, 0.022, '+' + c, k + 1])],
+    motion(e, t, out, still, vis) {                     // the bars grow with the fade-in, then breathe 0.7..1.0, 1 s apart (reduced motion: they hold)
+      for (let b = 0; b < 3; b++) {
+        const k = Math.max(0.001, sm(vis)) * (still ? 1 : 0.85 + 0.15 * Math.sin(2 * Math.PI * (t - b) / 3));
+        out.g[b].makeTranslation(0, -0.1, 0).multiply(_m.makeScale(1, k, 1)).multiply(_m2.makeTranslation(0, 0.1, 0));
+      }
     } },
   // 11. eeper: a crescent moon, rising Z marks and a small camera (EMBLEMS 2.11)
   // Fix round: the moon has a body (dark slabs along the crescent, amber rim, inside its two glowing edge arcs); the camera
-  // is a small box with a pink lens (the dark ball did not read); scale 1 -> 1.15, du -2.5 -> 0.5, h 3.2 -> 2.8 (out of the corner;
+  // is a 0.7 x 0.48 box with a pink lens (the dark ball did not read); scale 1.15, du 0.5, h 2.8 (out of the corner;
   // at -1.2 it left by the left edge at full size as the eye swings to D7b).
   { id: 'eeper', card: 'D7a', face: 'D7a', at: { du: 0.5, dz: -5.0, h: 2.8 }, scale: 1.15,
     loop: [[-0.2, 0, 0, 0.8, 20, 'xy', 'amber', 0.95, 0, 61, 299], [0.2, 0, 0, 0.7, 16, 'xy', 'amber', 0.95, 0, 91, 269]],
     line: [[0.45, 0.35, 0.3], [0.75, 0.62, 0.24], [1.0, 0.85, 0.18]].flatMap(([x, y, z]) => [   // three Zs: top, diagonal, bottom
       [x, y, 0, x + z, y, 0, 'cyan', 0.85, 1], [x + z, y, 0, x, y - z, 0, 'cyan', 0.85, 1], [x, y - z, 0, x + z, y - z, 0, 'cyan', 0.85, 1]]),
-    box: [...moonSlabs, [-0.15, -0.95, 0.05, 0.5, 0.34, 0.3, 'violet', 'cyan', 0]],
-    light: [[-0.15, -0.95, 0.3, 0.12, 'pink', 1.2, 0]],
+    box: [...moonSlabs, [-0.15, -1.05, 0.05, 0.7, 0.48, 0.3, 'violet', 'cyan', 0]],
+    light: [[-0.15, -1.05, 0.3, 0.17, 'pink', 1.3, 0]],
     motion(e, t, out, still) {                          // the Zs rise and fade; the lens pulses
       for (let k = 0; k < 3; k++) {
         const f = still ? 0 : fract(t / 3 + k / 3);
@@ -268,17 +275,18 @@ export const EMBLEMS = [
   // If the D7b key or the place changes, check the sign (the headlights must be at the end nearer the far valley).
   carEmblem(-1),
   // 13. More on GitHub: a branch graph, five commits on main and a branch out and back (EMBLEMS 2.13)
-  // Fix round (it read as a third molecule): the commits are flat discs that face the eye, the links are bolder
-  // (0.035 -> 0.05), an arrow head points into the merge and an amber ring marks it; du -1.5 -> -0.3 (off the rail edge);
-  // the runner light 0.09 -> 0.14, k 1.3 -> 1.6.
-  { id: 'github', card: 'D7c', face: 'D7c', at: { du: -0.3, dz: -2.0, h: 3.6 }, scale: 0.8,    // scale 1 -> 0.8 (fix rule 3)
-    ball: [...[-0.9, -0.45, 0, 0.45, 0.9].map((x) => [x, -0.2, 0, 0.15, 0.15, 0.04, 'cyan', 0]),
-      [-0.1, 0.3, 0, 0.14, 0.14, 0.04, 'pink', 0], [0.4, 0.3, 0, 0.14, 0.14, 0.04, 'pink', 0]],
-    rod: [...[-0.9, -0.45, 0, 0.45].map((x) => [x, -0.2, 0, x + 0.45, -0.2, 0, 0.05, '+cyan', 0]),
-      ...GIT_B.slice(1).map((p, k) => [GIT_B[k][0], GIT_B[k][1], 0, p[0], p[1], 0, 0.05, '+pink', 0]),
-      [0.775, -0.075, 0.02, 0.598, -0.044, 0.02, 0.04, '+pink', 0], [0.775, -0.075, 0.02, 0.744, 0.102, 0.02, 0.04, '+pink', 0]],
-    loop: [[0.9, -0.2, 0.03, 0.25, 20, 'xy', 'amber', 0.9, 0]],
-    light: [[0.9, -0.2, 0.05, 0.12, 'amber', 1.0, 0], [0, 0, 0, 0.14, 'amber', 1.6, 1]],
+  // Commits are flat discs (r 0.16 on main, 0.15 on the branch, 0.04 deep) that face the eye, 0.6 apart, so each thin
+  // glowing link (r 0.025, as the molecule's bonds; inside a disc it is hidden) shows between two discs. The branch
+  // leaves main at commit 2 and merges at commit 5; an arrow head points into the merge and an amber ring (r 0.25)
+  // marks it. One amber runner light (0.14) runs the branch. FIXES-3 A1: the wider spacing with scale 0.8 -> 0.65.
+  { id: 'github', card: 'D7c', face: 'D7c', at: { du: -0.3, dz: -2.0, h: 3.6 }, scale: 0.65,
+    ball: [...GIT_MAIN.map((x) => [x, GIT_Y, 0, 0.16, 0.16, 0.04, 'cyan', 0]),
+      ...GIT_B.slice(1, 3).map(([x, y]) => [x, y, 0, 0.15, 0.15, 0.04, 'pink', 0])],
+    rod: [...GIT_MAIN.slice(1).map((x, k) => [GIT_MAIN[k], GIT_Y, 0, x, GIT_Y, 0, 0.025, '+cyan', 0]),
+      ...GIT_B.slice(1).map((p, k) => [GIT_B[k][0], GIT_B[k][1], 0, p[0], p[1], 0, 0.025, '+pink', 0]),
+      [1.018, -0.051, 0.02, 0.988, 0.106, 0.02, 0.025, '+pink', 0], [1.018, -0.051, 0.02, 0.863, -0.008, 0.02, 0.025, '+pink', 0]],   // the arrow head, its tip just outside the ring
+    loop: [[1.2, GIT_Y, 0.03, 0.25, 20, 'xy', 'amber', 0.9, 0]],
+    light: [[1.2, GIT_Y, 0.05, 0.12, 'amber', 1.0, 0], [0, 0, 0, 0.14, 'amber', 1.6, 1]],
     motion(e, t, out, still) {                          // one amber point runs the branch
       along(GIT_RUN, still ? 0.5 : fract(t / 3), out.lightP, 3); out.lightP[5] = 0.05;
     } },
@@ -287,7 +295,7 @@ export const EMBLEMS = [
 // ---------- the system ----------
 const BOX_EDGES = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
 const BOX_CORNERS = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, i & 4 ? 0.5 : -0.5));
-const UP = new THREE.Vector3(0, 1, 0);
+const UP = new THREE.Vector3(0, 1, 0), AMBER_LITE = COL.amber.clone().multiply(new THREE.Color(1, 0.45, 0.15));
 const EDGE_ATTR = [['aA', 3], ['aB', 3], ['aC', 4]], LIGHT_ATTR = ['aP', 'aC'];   // Lines / Glows attributes and their item sizes
 
 function parseCol(name) {
@@ -303,13 +311,13 @@ function expand(d) {
   const solids = [], segs = [], lights = [], box3 = new THREE.Box3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
   const addSolid = (kind, mat, colName, g) => {
     const c = parseCol(colName);
-    solids.push({ kind, m: mat.clone(), col: c.col, glow: c.glow, g: g ? 1 : 0 });
+    solids.push({ kind, m: mat.clone(), col: c.col, glow: c.glow, g: g || 0 });
     const ex = kind === 'box' ? 1 : 2, ey = kind === 'ball' ? 2 : 1;   // unit box +-0.5; ball +-1; rod +-1 across, +-0.5 along
     for (const p of BOX_CORNERS) box3.expandByPoint(v.set(p.x * ex, p.y * ey, p.z * ex).applyMatrix4(mat));
   };
   const addSeg = (ax, ay, az, bx, by, bz, colName, alpha, g, src, idx) => {
     const c = parseCol(colName);
-    segs.push({ a: new THREE.Vector3(ax, ay, az), b: new THREE.Vector3(bx, by, bz), col: c.col, name: c.name, alpha, g: g ? 1 : 0, src, idx });
+    segs.push({ a: new THREE.Vector3(ax, ay, az), b: new THREE.Vector3(bx, by, bz), col: c.col, name: c.name, alpha, g: g || 0, src, idx });
     box3.expandByPoint(v.set(ax, ay, az)); box3.expandByPoint(v.set(bx, by, bz));
   };
   (d.box || []).forEach((b) => {
@@ -335,7 +343,7 @@ function expand(d) {
     for (let k = 0; k < n; k++) { const p = pt(k), p2 = pt(k + 1); addSeg(p[0], p[1], p[2], p2[0], p2[1], p2[2], col, alpha, g, 'loop', i); }
   });
   (d.light || []).forEach(([x, y, z, size, col, k, g]) => {
-    lights.push({ p: new THREE.Vector3(x, y, z), size, col: parseCol(col).col, k, g: g ? 1 : 0 });
+    lights.push({ p: new THREE.Vector3(x, y, z), size, col: parseCol(col).col, k, g: g || 0 });
     box3.expandByPoint(v.set(x, y, z));
   });
   return { solids, segs, lights, box3 };
@@ -398,14 +406,19 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
     const [pu, pz] = pinEl.dataset.pin.split(',').map(Number);
     const x = expand(d);
     // Edge alpha caps. Text-colour edges stay soft (0.55). Lite tier (phones, FIXES D5): its x1.3 edges, wider and added up
-    // where two outlines meet, turned amber outlines cream-white, so amber is capped at 0.55 there too; and the car's
-    // grid (violet lines) at 0.4, so it does not out-shine the car.
-    for (const sg of x.segs) sg.cap = sg.name === 'text' || (lite && sg.name === 'amber') ? 0.55 : lite && sg.name === 'violet' && sg.src === 'line' ? 0.4 : 0.9;
+    // where two outlines meet, turned amber outlines cream-white. So there amber edges and amber bodies (their rim) take a
+    // deeper amber (AMBER_LITE) and amber edges are capped at 0.4 (FIXES-3 A3); the car's grid (violet lines) at 0.4, so it
+    // does not out-shine the car.
+    if (lite) for (const so of x.solids) if (!so.glow && so.col === COL.amber) so.col = AMBER_LITE;
+    for (const sg of x.segs) {
+      sg.cap = sg.name === 'text' ? 0.55 : lite && sg.name === 'amber' ? 0.4 : lite && sg.name === 'violet' && sg.src === 'line' ? 0.4 : 0.9;
+      if (lite && sg.name === 'amber') sg.col = AMBER_LITE;
+    }
     const e = {
       d, id: d.id, i, card: d.card, kz: keys[ki].z, show: d.show || SHOW[d.id], anchor: new THREE.Vector3(), ground: null, W: x.box3.max.x - x.box3.min.x,
       pu, pz, eye: keys[fi].E, pin: { x: pu + cx(pz), z: pz, y: grid.height(pu + cx(pz), pz) },
       tilt: d.tilt ?? -0.25, bob: d.bob ?? 0.08, sway: d.sway ?? 0.12, ...x, ka: 0, kaT: 0,
-      out: { g1: new THREE.Matrix4(), lineA: new Float32Array((d.line || []).length), loopA: new Float32Array((d.loop || []).length), lineOff: new Float32Array((d.line || []).length * 3),
+      out: { g: [0, 1, 2].map(() => new THREE.Matrix4()), lineA: new Float32Array((d.line || []).length), loopA: new Float32Array((d.loop || []).length), lineOff: new Float32Array((d.line || []).length * 3),
         lightK: new Float32Array(x.lights.length), lightP: new Float32Array(x.lights.length * 3) },
     };
     e.base = { lineA: Float32Array.from(d.line || [], (l) => l[7]), loopA: Float32Array.from(d.loop || [], (l) => l[7]),
@@ -413,6 +426,7 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
     place(e, d.at, d.scale ?? 1);
     for (const s of x.solids) need[s.kind]++;
     need.seg += x.segs.length; need.light += x.lights.length;
+    e.out.g1 = e.out.g[0];
     E.push(e); byId[d.id] = e;
   });
   for (const k of Object.keys(CAP)) if (need[k] > CAP[k]) console.warn(`emblems: ${need[k]} ${k} parts exceed the capacity ${CAP[k]}`);
@@ -448,7 +462,7 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
   };
 
   // ---- per frame ----
-  const M = new THREE.Matrix4(), MG = new THREE.Matrix4(), T = new THREE.Matrix4(), q = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
+  const M = new THREE.Matrix4(), MG = [0, 1, 2].map(() => new THREE.Matrix4()), T = new THREE.Matrix4(), q = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
   const pos = new THREE.Vector3(), scl = new THREE.Vector3(), va = new THREE.Vector3(), vb = new THREE.Vector3(), tc = new THREE.Color();
   function poseMatrix(e, vis, sw, t, out, pl = e, lift = 0) {   // pl: the place (the emblem's own, or a window's); lift: units up
     const still = reduced, bob = still ? 0 : e.bob * Math.sin(0.5 * t + 1.3 * e.i), sway = still ? 0 : e.sway * Math.sin(0.35 * t + 1.3 * e.i);
@@ -460,18 +474,18 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
   function begin() { meshes.box.n = meshes.ball.n = meshes.rod.n = 0; edges.reset(); lights.reset(); }
   function write(e, vis, sw, t, pl = e, lift = 0) {
     const o = e.out, d = e.d, ka = e.ka;
-    o.g1.identity();
+    for (const g of o.g) g.identity();
     o.lineA.set(e.base.lineA); o.loopA.set(e.base.loopA); o.lightK.set(e.base.lightK); o.lightP.set(e.base.lightP); o.lineOff.fill(0);
     if (d.motion) d.motion(e, t, o, reduced, vis);
     poseMatrix(e, vis, sw, t, M, pl, lift);
-    MG.multiplyMatrices(M, o.g1);
+    for (let k = 0; k < 3; k++) MG[k].multiplyMatrices(M, o.g[k]);
     const s = M.elements;                                // world scale of this emblem (uniform)
     const sc = Math.hypot(s[0], s[1], s[2]);
     const rimK = 1 + 0.6 * ka, aGlowK = glowK * (d.activeGlow ? 1 + (d.activeGlow - 1) * ka : 1);
     for (const p of e.solids) {
       const mm = meshes[p.kind];
       if (mm.n >= mm.cap) continue;
-      T.multiplyMatrices(p.g ? MG : M, p.m);
+      T.multiplyMatrices(p.g ? MG[p.g - 1] : M, p.m);
       T.toArray(mm.m.instanceMatrix.array, mm.n * 16);
       tc.copy(p.col).multiplyScalar(p.glow ? 1 : rimK).toArray(mm.m.instanceColor.array, mm.n * 3);
       mm.ag.array[mm.n] = p.glow * aGlowK;
@@ -482,7 +496,7 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
       const base = sg.src === 'line' ? o.lineA[sg.idx] : sg.src === 'loop' ? o.loopA[sg.idx] : sg.alpha;
       const al = Math.min(sg.cap, base * ek);
       if (al < 0.003) continue;
-      const mx = sg.g ? MG : M;
+      const mx = sg.g ? MG[sg.g - 1] : M;
       va.copy(sg.a); vb.copy(sg.b);
       if (sg.src === 'line') { const j = sg.idx * 3, lo = o.lineOff; va.x += lo[j]; va.y += lo[j + 1]; va.z += lo[j + 2]; vb.x += lo[j]; vb.y += lo[j + 1]; vb.z += lo[j + 2]; }
       va.applyMatrix4(mx); vb.applyMatrix4(mx);
@@ -490,7 +504,7 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
     }
     for (let i = 0; i < e.lights.length; i++) {
       const l = e.lights[i];
-      va.set(o.lightP[i * 3], o.lightP[i * 3 + 1], o.lightP[i * 3 + 2]).applyMatrix4(l.g ? MG : M);
+      va.set(o.lightP[i * 3], o.lightP[i * 3 + 1], o.lightP[i * 3 + 2]).applyMatrix4(l.g ? MG[l.g - 1] : M);
       const k = Math.min(1.4, o.lightK[i] * vis * (1 + 0.5 * ka));
       if (k > 0.003) lights.add(va.x, va.y, va.z, l.size * sc, l.col, k, 0.6);
     }
@@ -544,9 +558,9 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
     end();
   }
   // Phone and tablet windows: only that window's list, at vis 1 (the window's own gradients fade it), window-scaled.
-  // The window scale: the entry's own, or the automatic one (about 60 CSS px wide, clamped to 1.25..2.0). In a short
-  // window the clamp rises to 3.0, so that each object stays about 46 px wide (FIXES D3), and the emblem rises by what it
-  // grew under its anchor, so its lowest point keeps its height over the ground. Cached per entry and window size (sw, lift).
+  // The window scale: the entry's own, or the automatic one (about 72 CSS px wide, clamped to 1.25..2.4; FIXES-2 S14). A short
+  // window: the entry's own or the old automatic one (60 px, 1.25..2.0), with the clamp raised to 3.0 so each object is about
+  // 46 px wide (FIXES D3), and the emblem rises by what it grew under its anchor (its lowest point keeps its height). Cached (sw, lift).
   function winScale(key, ent, hCss, wCss) {
     if (ent.swH === hCss && ent.swW === wCss) return ent.sw;
     const e = ent.e, A = (ent.pl || e).anchor, k = keys[keyIndex[key]], dir = va.set(k.T[0] - k.E[0], k.T[1] - k.E[1], k.T[2] - k.E[2]).normalize();
@@ -554,7 +568,7 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
     const full = hCss + 2 * WIN_OVERSCAN, tanO = Math.tan(k.fov * Math.PI / 360) * full / hCss, asp = wCss / full;
     const tanC = asp < NARROW_ASPECT ? tanO * NARROW_ASPECT / asp : tanO;
     const px1 = e.W * e.scale * (full / 2) / (Math.max(0.1, dep) * tanC);
-    const sw0 = ent.k || clamp(60 / px1, 1.25, 2.0), sw = hCss < SHORT_WIN ? Math.max(sw0, Math.min(3.0, 46 / px1)) : sw0;
+    const short = hCss < SHORT_WIN, sw0 = ent.k || (short ? clamp(60 / px1, 1.25, 2.0) : clamp(72 / px1, 1.25, 2.4)), sw = short ? Math.max(sw0, Math.min(3.0, 46 / px1)) : sw0;
     ent.lift = (sw - sw0) * e.scale * Math.max(0, -e.box3.min.y);
     ent.sw = sw; ent.swH = hCss; ent.swW = wCss;
     return sw;
@@ -576,9 +590,10 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
   // ---- the placement check (?check=emblems, dev only; EMBLEMS 3.10). One line per failure. ----
   // ctx: { mode 'desktop' | 'phone', camera, setCamera(pose, aspect), poseAt(s, out), newPose(), trajAt(z, out),
   //        view { w, h } (desktop stage, CSS px), wins [{ key, w, h }] (phone windows, CSS px), label }
+  const clusters = {};
   function check(ctx) {
     const lines = [], { camera } = ctx, tag = ctx.label ? ` (${ctx.label})` : '';
-    const nd = new THREE.Vector3(), h3 = [0, 0, 0];
+    const nd = new THREE.Vector3(), h3 = [0, 0, 0], hd = [0, 0, 0];
     const fail = (s) => lines.push(s + tag);
     const proj = (x, y, z, w, h, yOff = 0) => {
       nd.set(x, y, z).applyMatrix4(camera.matrixWorldInverse); const behind = nd.z > -0.05, depth = -nd.z;
@@ -632,6 +647,22 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
     };
     const groundCheck = (e, r, at, ground = e.ground) => {
       for (const gy of ground) if (r.lowY - gy < 0.9) { fail(`emblem ${e.id} at ${at}: body ${(r.lowY - gy).toFixed(2)} over the ground (min 0.9)`); break; }
+    };
+    // The resting sparks of a window: a seeded run of the live sim for the emitter the page uses at that head z (6 s after
+    // its pre-roll, sampled every 0.25 s), every slow spark head (speed under 0.36, fade over 0.2). Cached per emitter.
+    // The window test takes only those within 3 units of the trajectory head (the bright cluster; FIXES-3 A2).
+    const sparksAt = (headZ) => {
+      let ei = 0;
+      for (let i = 0; i < EMITTERS.length; i++) if (EMITTERS[i][1] >= headZ - 0.01) ei = i;
+      if (clusters[ei]) return clusters[ei];
+      const sim = createSim(grid, { max: lite ? 60 : 140, trail: 2 }), S = sim.S, em = EMITTERS[ei], n = lite ? 5 : 7, tint = ei !== 0 && ei !== 4, P = [];
+      sim.preroll(17, em, n, 4.2, tint);
+      for (let k = 0; k < 24; k++) {
+        if (k % 10 === 0) sim.launch(em[0], em[1], em[2], n, tint);
+        sim.advance(0.25);
+        for (let i = 0; i < S.max; i++) if (S.alive[i] && S.fade[i] > 0.2 && Math.hypot(S.vx[i], S.vz[i]) < 0.36) P.push(S.x[i], S.y[i] + 0.07, S.z[i]);
+      }
+      return (clusters[ei] = P);
     };
     const pose = ctx.newPose();
     if (ctx.mode === 'desktop') {
@@ -721,12 +752,21 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
             if (r.behind) { once(`emblem ${e.id} in ${at}: behind the eye${tag2}`); continue; }
             const n0 = lines.length;
             clearOf(e, r, win.w, win.h, WIN_OVERSCAN, pose.headZ, at, true);
+            let dc = 1e9, cb = [1e9, 1e9, -1e9, -1e9], P = sparksAt(pose.headZ), nP = 0;   // FIXES-3 A2: the head cluster, 12 px clear
+            ctx.trajAt(pose.headZ, hd);
+            for (let j = 0; j < P.length; j += 3) {
+              if (Math.hypot(P[j] - hd[0], P[j + 1] - hd[1], P[j + 2] - hd[2]) > 3) continue;   // only the sparks within 3 units of the head
+              nP++;
+              const p = proj(P[j], P[j + 1], P[j + 2], win.w, win.h, WIN_OVERSCAN);
+              if (!p.behind) { dc = Math.min(dc, Math.hypot(p.x - clamp(p.x, r.x0, r.x1), p.y - clamp(p.y, r.y0, r.y1))); cb = [Math.min(cb[0], p.x), Math.min(cb[1], p.y), Math.max(cb[2], p.x), Math.max(cb[3], p.y)]; }
+            }
+            if (dc < 12) fail(`emblem ${e.id} in ${at}: rect ${dc.toFixed(0)} px from a spark of the head cluster (min 12)`);
             for (const s of lines.splice(n0)) once(s.slice(0, s.length - tag.length) + tag2);
             const mX = Math.min(r.x0, win.w - r.x1), mY = Math.min(r.y0, win.h - r.y1);
             if (mX < mx || mY < my) once(`emblem ${e.id} in ${at}: rect ${Math.round(mX < mx ? mX : mY)} px from the window ${mX < mx ? 'side' : 'top or bottom'} (min ${mX < mx ? mx : my})${tag2}`);
             const wd = r.x1 - r.x0;
             if (tr === 0.5 && wd < floor) once(`emblem ${e.id} in ${at}: width ${wd.toFixed(0)} px (min ${floor})`);
-            if (tr === 0.5 && ctx.verbose) fail(`info ${e.id} in ${at}: window scale ${sw.toFixed(2)}, width ${wd.toFixed(0)} px, rect ${r.x0.toFixed(0)},${r.y0.toFixed(0)} .. ${r.x1.toFixed(0)},${r.y1.toFixed(0)} in ${win.w}x${win.h}`);
+            if (tr === 0.5 && ctx.verbose) fail(`info ${e.id} in ${at}: window scale ${sw.toFixed(2)}, width ${wd.toFixed(0)} px, sparks ${dc.toFixed(0)} px (${nP} in ${cb.map(Math.round)}), rect ${r.x0.toFixed(0)},${r.y0.toFixed(0)} .. ${r.x1.toFixed(0)},${r.y1.toFixed(0)} in ${win.w}x${win.h}`);
             if (tr === 0.5) groundCheck(e, r, at, pl.ground);
             for (const o of rects) if (r.x0 < o.r.x1 && o.r.x0 < r.x1 && r.y0 < o.r.y1 && o.r.y0 < r.y1) once(`emblem ${e.id} in ${at}: rect overlaps ${o.id}${tag2}`);
             rects.push({ id: e.id, r });
@@ -742,26 +782,26 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
   // Dev (?check=emblems, the scroll sweep): the screen rect (CSS px) of every emblem the last desktop update drew, from its
   // drawn parts (solids as their boxes, edges, lights), and the eye distance to its anchor, with the given camera.
   function rects(camera, w, h) {
-    const out = [], M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), T1 = new THREE.Matrix4(), p = new THREE.Vector3();
+    const out = [], M1 = new THREE.Matrix4(), M2 = [0, 1, 2].map(() => new THREE.Matrix4()), T1 = new THREE.Matrix4(), p = new THREE.Vector3();
     for (const e of E) {
       if (!(e.vis >= 0.01)) continue;
       const o = e.out;
-      o.g1.identity(); o.lightP.set(e.base.lightP); o.lineOff.fill(0);
+      for (const g of o.g) g.identity(); o.lightP.set(e.base.lightP); o.lineOff.fill(0);
       if (e.d.motion) e.d.motion(e, e.t, o, reduced, e.vis);
-      poseMatrix(e, e.vis, 1, e.t, M1); M2.multiplyMatrices(M1, o.g1);
+      poseMatrix(e, e.vis, 1, e.t, M1); for (let k = 0; k < 3; k++) M2[k].multiplyMatrices(M1, o.g[k]);
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       const add = (v) => { v.project(camera); const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
       for (const s of e.solids) {
-        T1.multiplyMatrices(s.g ? M2 : M1, s.m);
+        T1.multiplyMatrices(s.g ? M2[s.g - 1] : M1, s.m);
         const ex = s.kind === 'box' ? 1 : 2, ey = s.kind === 'ball' ? 2 : 1;
         for (const c of BOX_CORNERS) add(p.set(c.x * ex, c.y * ey, c.z * ex).applyMatrix4(T1));
       }
       for (const sg of e.segs) {
         const j = sg.idx * 3, lo = sg.src === 'line' ? o.lineOff : null;
-        add(p.copy(sg.a).add(lo ? va.set(lo[j], lo[j + 1], lo[j + 2]) : va.set(0, 0, 0)).applyMatrix4(sg.g ? M2 : M1));
-        add(p.copy(sg.b).add(lo ? va.set(lo[j], lo[j + 1], lo[j + 2]) : va.set(0, 0, 0)).applyMatrix4(sg.g ? M2 : M1));
+        add(p.copy(sg.a).add(lo ? va.set(lo[j], lo[j + 1], lo[j + 2]) : va.set(0, 0, 0)).applyMatrix4(sg.g ? M2[sg.g - 1] : M1));
+        add(p.copy(sg.b).add(lo ? va.set(lo[j], lo[j + 1], lo[j + 2]) : va.set(0, 0, 0)).applyMatrix4(sg.g ? M2[sg.g - 1] : M1));
       }
-      for (let i = 0; i < e.lights.length; i++) add(p.set(o.lightP[i * 3], o.lightP[i * 3 + 1], o.lightP[i * 3 + 2]).applyMatrix4(e.lights[i].g ? M2 : M1));
+      for (let i = 0; i < e.lights.length; i++) add(p.set(o.lightP[i * 3], o.lightP[i * 3 + 1], o.lightP[i * 3 + 2]).applyMatrix4(e.lights[i].g ? M2[e.lights[i].g - 1] : M1));
       out.push({ id: e.id, vis: e.vis, x0, y0, x1, y1, eye: camera.position.distanceTo(e.anchor), z: e.z, kz: e.kz, show: e.show });
     }
     dirty = true;
