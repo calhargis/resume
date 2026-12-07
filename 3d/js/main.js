@@ -5,6 +5,7 @@ import { buildGrid, buildTrajectory, trajAt, cx, mulberry32, EMITTERS, COURSE, P
 import { createSim, tracePath, jitter, CYAN, PINK } from './sim.mjs';
 import { COL, SUN_U, EDGE_U, sunDir, buildTerrain, buildSky, buildBackdrop, buildTrajectory3D, Lines, Glows, buildPins, buildSlab } from './scene.js';
 import { buildMolecule } from './molecule.js';
+import { buildEmblems, WIN_OVERSCAN, NARROW_ASPECT } from './emblems.js';
 import { startTypewriter, initNav, initActiveCards, initRC } from './ui.js';
 
 const params = new URLSearchParams(location.search);
@@ -50,8 +51,9 @@ const KEYS = [
   { id: 'D3', z: -10, eye: [-3.35, 17.6, 7], tgt: [5.15, 14.0, -30] },               // low, down the valley, the sun in the saddle gap
   { id: 'D3b', z: -13, eye: [-3.3, 17.4, 6.2], tgt: [5.1, 13.9, -30], anchor: 'D4a', at: 0.5 },   // held until the first card is well in view
   { id: 'D4a', z: -18, rel: [-2.2, 8.6, 14], rtg: [0, -2.6, -14] },
-  { id: 'D4b', z: -28, rel: [2.2, 8.6, 14], rtg: [0, -2.6, -14] },
-  { id: 'D4c', z: -38, rel: [-2.2, 8.6, 14], rtg: [0, -2.6, -14] },
+  { id: 'D4b', z: -25.5, rel: [2.2, 8.6, 14], rtg: [0, -2.6, -14] },
+  { id: 'D4c', z: -33, rel: [-2.2, 8.6, 14], rtg: [0, -2.6, -14] },
+  { id: 'D4d', z: -40.5, rel: [2.2, 8.6, 14], rtg: [0, -2.6, -14] },
   { id: 'D5', z: -50, eye: [-1, 20.0, -30], tgt: [-1, 8.2, -56.5], fov: 46 },          // across the bowl and its six posts to the far rim (pitch 24 degrees)
   { id: 'D5b', z: -57, eye: [-1, 20.0, -32], tgt: [-1, 8.2, -57.5], fov: 46 },
   { id: 'D5c', z: -61, eye: [1.0, 19.5, -34], tgt: [1.5, 8.2, -60], fov: 46 },
@@ -263,6 +265,9 @@ async function start() {
 
   const mol = buildMolecule();
   scene.add(mol.group);
+  // floating emblems, one per step (emblems.js): five shared draw objects, none drawn while no emblem shows
+  const emb = buildEmblems({ grid, keys: KEYS, keyIndex: KEY_INDEX, lite: TIER === 'lite', reduced, glow: { scale: Q.glow, halo: Q.post ? 1 : 1.3, core: Q.post ? 3.5 : 2.0 } });
+  scene.add(emb.group);
   const sunLight = new THREE.DirectionalLight(COL.sun, 2.4), hemi = new THREE.HemisphereLight('#6a58c8', '#1a0a3a', 1.6);
   const front = new THREE.DirectionalLight('#d8ceff', 1.5); front.position.set(-6, 9, 20);   // lights the molecule from the viewer's side
   scene.add(sunLight, hemi, front);
@@ -371,7 +376,7 @@ async function start() {
   }
 
   // Scene state that depends on the head position and time (not on the camera).
-  function applyState(headZ, q, t) {
+  function applyState(headZ, q, t, dt) {
     trajAt(traj, headZ, _h); headV.set(_h[0], _h[1], _h[2]);
     const k = Math.min(1, Math.max(0, (TRAJ_Z0 - headZ) / (TRAJ_Z0 + 176)));
     const elev = (4 + 7 * k * k * (3 - 2 * k)) * Math.PI / 180;
@@ -393,6 +398,7 @@ async function start() {
     statics.mat.uniforms.uRevealZ.value = headZ - 34;
     if (grainPass) grainPass.uniforms.uTime.value = clock.frozen ? 0 : (t % 10);
     mol.update(q, t, warm ? -120 : headZ);
+    if (warm || !isStacked()) emb.update(headZ, t, dt, warm);              // stacked layout: each window writes its own list (updateWin)
     // pool highlight eases in
     const P = U.uPool.value;
     if (activePool >= 0) { P.x = POOLS[activePool][0] + cx(POOLS[activePool][1]); P.y = POOLS[activePool][1]; }
@@ -444,7 +450,7 @@ async function start() {
   function setCamera(p, aspect) {
     camera.aspect = aspect;
     // narrow boxes keep the horizontal field of an 0.92 box
-    camera.fov = aspect < 0.8 ? 2 * Math.atan(Math.tan(p.fov * Math.PI / 360) * 0.8 / aspect) * 180 / Math.PI : p.fov;
+    camera.fov = aspect < NARROW_ASPECT ? 2 * Math.atan(Math.tan(p.fov * Math.PI / 360) * NARROW_ASPECT / aspect) * 180 / Math.PI : p.fov;
     camera.position.set(p.eye[0], p.eye[1], p.eye[2]);
     camera.lookAt(p.tgt[0], p.tgt[1], p.tgt[2]);
     camera.updateProjectionMatrix();
@@ -465,6 +471,7 @@ async function start() {
     if (calm) calm.lines.mat.uniforms.uRes.value.set(wPx, hPx);
     mol.setRes(wPx, hPx);
     const px = 2 * Math.tan(camera.fov * Math.PI / 360) / hPx;     // world units per pixel at distance 1
+    emb.setRes(wPx, hPx, px);
     glows.mat.uniforms.uPx.value = px; dots.mat.uniforms.uPx.value = px; line3d.mat.uniforms.uPx.value = px; pins.setPx(px * renderer.getPixelRatio());
   }
 
@@ -518,22 +525,23 @@ async function start() {
       const q = params.has('q') ? molQ(0) : main.key === 'D8m' ? clamp01((tr - 0.2) / 0.6) : main.key === 'D9' ? 0.4 + 0.6 * clamp01((tr - 0.2) / 0.6) : molQ(pose.s);
       setEmitter(pose.headZ);
       if (dt > 0) step(dt);
-      applyState(pose.headZ, q, t);
+      applyState(pose.headZ, q, t, dt);
       fillDynamic();
       renderer.info.reset();
       renderer.setScissorTest(true);
       const pr = renderer.getPixelRatio();
       for (const w of vis) {
-        const r = w.rect, top = Math.max(0, r.top - 40), bot = Math.min(cssSize.h, r.bottom + 40);   // overscan hides compositor lag
-        const full = r.height + 80;
+        const r = w.rect, top = Math.max(0, r.top - WIN_OVERSCAN), bot = Math.min(cssSize.h, r.bottom + WIN_OVERSCAN);   // overscan hides compositor lag
+        const full = r.height + 2 * WIN_OVERSCAN;
         winPoseOf(w, winPose);
         // widen the lens by the overscan, so the visible gap shows exactly the composed frame
         winPose.fov = 2 * Math.atan(Math.tan(winPose.fov * Math.PI / 360) * full / r.height) * 180 / Math.PI;
         setCamera(winPose, r.width / full);
         setRes(r.width * pr, full * pr);
+        if (!warm) emb.updateWin(w.key, t, dt, r.height, r.width);   // this window's emblems, before its render
         sky.mat.uniforms.uArc.value = sunArc(40, full);
         // the camera frames the whole window (plus overscan); the viewport is that box, the scissor its visible part
-        renderer.setViewport(r.left, cssSize.h - (r.bottom + 40), r.width, full);
+        renderer.setViewport(r.left, cssSize.h - (r.bottom + WIN_OVERSCAN), r.width, full);
         renderer.setScissor(r.left, cssSize.h - bot, r.width, bot - top);
         renderer.render(scene, camera);
       }
@@ -546,7 +554,7 @@ async function start() {
       poseAt(sCur, pose);
       setEmitter(pose.headZ);
       if (dt > 0) step(dt);
-      applyState(pose.headZ, molQ(sCur), t);
+      applyState(pose.headZ, molQ(sCur), t, dt);
       // pointer parallax: the eye shifts up to 0.5 units
       ptr.kx += (ptr.px - ptr.kx) * Math.min(1, dt * 4); ptr.ky += (ptr.py - ptr.ky) * Math.min(1, dt * 4);
       pose.eye[0] += ptr.kx * 0.5; pose.eye[1] -= ptr.ky * 0.3;
@@ -600,6 +608,7 @@ async function start() {
       if (c.dataset.key === 'D5b') for (let k = 0; k < COURSE.length; k++) activePins.add(coursePin0 + k);
     }
     pins.setActive(activePins);
+    emb.setActive(new Set([cards.current(), hoverCard].filter(Boolean).map((c) => c.dataset.key)));
     const g = hoverCard && hoverCard.dataset.pool != null ? hoverCard : cards.current();
     activePool = g && g.dataset.pool != null ? Number(g.dataset.pool) : -1;
     invalidate();
@@ -698,6 +707,7 @@ async function start() {
 
   // CONTRACT: ready only after the bakes, the pre-roll, the shader compile and one full frame.
   mol.group.visible = true; slab.setShow(1);              // every object is visible for the compile, so no shader builds on first scroll
+  emb.update(0, 0, 0, true);                              // all emblems at vis 1 for the compile and the warm frame
   await renderer.compileAsync(scene, camera);
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
   scrollMap.measure(); rc.rebuild();
@@ -711,6 +721,24 @@ async function start() {
   document.documentElement.classList.add('is-ready');
   readyAt = clock.t;
   startTypewriter(reduced);
+  if (params.get('check') === 'emblems') {                // dev only: the emblem placement check (EMBLEMS 3.10)
+    const runCheck = (over) => {
+      if (over) emb.replace(over.at || {}, over.win);
+      const lines = emb.check({
+        mode: isStacked() ? 'phone' : 'desktop', camera, setCamera, poseAt, newPose, trajAt: (z, out) => trajAt(traj, z, out),
+        winPose: (key, travel, out) => winPoseOf({ key, travel }, out),
+        view: { w: cssSize.w, h: cssSize.h }, wins: wins.map((w) => ({ key: w.key, w: w.el.clientWidth, h: w.el.clientHeight })),
+        label: `${innerWidth}x${innerHeight}`, verbose: !!(over && over.verbose),
+        molVisible: (z) => { mol.update(0.5, 0, z); return mol.group.visible; },
+      });
+      invalidate();
+      return lines;
+    };
+    window.__emblemCheck = runCheck();
+    for (const l of window.__emblemCheck) console.log(l);
+    window.__emblemRecheck = runCheck;
+    window.__emblemRects = () => emb.rects(camera, cssSize.w, cssSize.h);   // the scroll sweep (dev)
+  }
   window.__CONCEPT_READY = true;
   if (!document.hidden) run();
 }

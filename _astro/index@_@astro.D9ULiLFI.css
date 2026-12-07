@@ -1478,3 +1478,12 @@ select {
     white-space: normal;
   }
 }
+@media (min-width: 1101px) {
+  .supporting-grid--experience {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Phones: the typed line may not widen the hero column past the screen (it cut the lede and summary). */
+.hero__copy {
+  min-width: 0;
+}

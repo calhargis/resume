@@ -284,7 +284,8 @@ main > #resume { min-height: calc(100svh - var(--bar) - var(--foot)); padding: v
   .no-webgl .win--hero { display: block; background: var(--night) url("../poster-tablet.jpg") center / cover no-repeat; }
   .no-webgl .win + .panel { padding-top: 56px; }
   .no-webgl .panel:has(+ .win) { padding-bottom: 0; }
-  .no-webgl .panel--cont { padding-top: 0; }
+  .no-webgl .panel:has(+ .win:last-child) { padding-bottom: 56px; }   /* a window that ends its section (D4c): the gap to the next section stays */
+  .no-webgl .panel--cont, .no-webgl .win + .panel--cont { padding-top: 0; }   /* a list split by a window (D4a) joins with the normal 32px card gap */
   .no-webgl .panel--cont > .card:first-child, .no-webgl .panel--cont > .skillgroup:first-child { margin-top: 32px; }
 }
 @media (max-width: 699.98px) {
