@@ -5,7 +5,7 @@ import { buildGrid, buildTrajectory, trajAt, cx, mulberry32, EMITTERS, COURSE, P
 import { createSim, tracePath, jitter, CYAN, PINK } from './sim.mjs';
 import { COL, SUN_U, EDGE_U, sunDir, buildTerrain, buildSky, buildBackdrop, buildTrajectory3D, Lines, Glows, buildPins, buildSlab } from './scene.js';
 import { buildMolecule } from './molecule.js';
-import { buildEmblems } from './emblems.js';
+import { buildEmblems, WIN_OVERSCAN, NARROW_ASPECT } from './emblems.js';
 import { startTypewriter, initNav, initActiveCards, initRC } from './ui.js';
 
 const params = new URLSearchParams(location.search);
@@ -450,7 +450,7 @@ async function start() {
   function setCamera(p, aspect) {
     camera.aspect = aspect;
     // narrow boxes keep the horizontal field of an 0.92 box
-    camera.fov = aspect < 0.8 ? 2 * Math.atan(Math.tan(p.fov * Math.PI / 360) * 0.8 / aspect) * 180 / Math.PI : p.fov;
+    camera.fov = aspect < NARROW_ASPECT ? 2 * Math.atan(Math.tan(p.fov * Math.PI / 360) * NARROW_ASPECT / aspect) * 180 / Math.PI : p.fov;
     camera.position.set(p.eye[0], p.eye[1], p.eye[2]);
     camera.lookAt(p.tgt[0], p.tgt[1], p.tgt[2]);
     camera.updateProjectionMatrix();
@@ -531,17 +531,17 @@ async function start() {
       renderer.setScissorTest(true);
       const pr = renderer.getPixelRatio();
       for (const w of vis) {
-        const r = w.rect, top = Math.max(0, r.top - 40), bot = Math.min(cssSize.h, r.bottom + 40);   // overscan hides compositor lag
-        const full = r.height + 80;
+        const r = w.rect, top = Math.max(0, r.top - WIN_OVERSCAN), bot = Math.min(cssSize.h, r.bottom + WIN_OVERSCAN);   // overscan hides compositor lag
+        const full = r.height + 2 * WIN_OVERSCAN;
         winPoseOf(w, winPose);
         // widen the lens by the overscan, so the visible gap shows exactly the composed frame
         winPose.fov = 2 * Math.atan(Math.tan(winPose.fov * Math.PI / 360) * full / r.height) * 180 / Math.PI;
         setCamera(winPose, r.width / full);
         setRes(r.width * pr, full * pr);
-        if (!warm) emb.updateWin(w.key, t, dt, winPose, r.height, r.width);   // this window's emblems, before its render
+        if (!warm) emb.updateWin(w.key, t, dt, r.height, r.width);   // this window's emblems, before its render
         sky.mat.uniforms.uArc.value = sunArc(40, full);
         // the camera frames the whole window (plus overscan); the viewport is that box, the scissor its visible part
-        renderer.setViewport(r.left, cssSize.h - (r.bottom + 40), r.width, full);
+        renderer.setViewport(r.left, cssSize.h - (r.bottom + WIN_OVERSCAN), r.width, full);
         renderer.setScissor(r.left, cssSize.h - bot, r.width, bot - top);
         renderer.render(scene, camera);
       }
@@ -723,11 +723,13 @@ async function start() {
   startTypewriter(reduced);
   if (params.get('check') === 'emblems') {                // dev only: the emblem placement check (EMBLEMS 3.10)
     const runCheck = (over) => {
-      if (over) emb.replace(over.at || {});
+      if (over) emb.replace(over.at || {}, over.win);
       const lines = emb.check({
         mode: isStacked() ? 'phone' : 'desktop', camera, setCamera, poseAt, newPose, trajAt: (z, out) => trajAt(traj, z, out),
+        winPose: (key, travel, out) => winPoseOf({ key, travel }, out),
         view: { w: cssSize.w, h: cssSize.h }, wins: wins.map((w) => ({ key: w.key, w: w.el.clientWidth, h: w.el.clientHeight })),
         label: `${innerWidth}x${innerHeight}`, verbose: !!(over && over.verbose),
+        molVisible: (z) => { mol.update(0.5, 0, z); return mol.group.visible; },
       });
       invalidate();
       return lines;
@@ -735,6 +737,7 @@ async function start() {
     window.__emblemCheck = runCheck();
     for (const l of window.__emblemCheck) console.log(l);
     window.__emblemRecheck = runCheck;
+    window.__emblemRects = () => emb.rects(camera, cssSize.w, cssSize.h);   // the scroll sweep (dev)
   }
   window.__CONCEPT_READY = true;
   if (!document.hidden) run();
