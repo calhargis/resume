@@ -1478,12 +1478,32 @@ select {
     white-space: normal;
   }
 }
-@media (min-width: 1101px) {
-  .supporting-grid--experience {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 /* Phones: the typed line may not widen the hero column past the screen (it cut the lede and summary). */
 .hero__copy {
   min-width: 0;
+}
+/* Kingsley: the tech-stack row of the primary card, a labelled strip of the Skills pills. */
+.tech-stack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem 1.2rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(90deg, #21d4fd0f, transparent 75%);
+}
+.tech-stack__label {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.tech-stack__list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.tech-stack__list .skill-pill {
+  width: auto;
 }
