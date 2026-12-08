@@ -119,6 +119,7 @@ export function buildTerrain(grid, { step = 1, aoDirs = 12, fogDen, blend = true
       uSlab: { value: new THREE.Vector3(SLAB.u + cx(SLAB.z), SLAB.z, 0) }, uPaper: { value: lin('#FFF6FF') },
       c0: { value: lin('#0A0220') }, c1: { value: lin('#1B0A3F') }, c2: { value: lin('#3A1552') },
       uFill: { value: lin('#2A1A6E') }, uLine: { value: COL.muted }, uCyan: { value: COL.cyan }, uAmber: { value: COL.amber },
+      uWL: { value: [new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0)] }, uWC: { value: [new THREE.Color(), new THREE.Color()] },   // two world light pools (x, z, radius, k): worlds/index.js
       ...fogU(fogDen), ...hazeU(), uZen: { value: SKYC.zen }, uMid: { value: SKYC.mid }, uHor: { value: SKYC.hor }, uPink: { value: COL.pink },
     },
     transparent: blend,                                    // alpha is 1; the mesh draws first among the blended objects (renderOrder -1, the far land -2)
@@ -129,7 +130,7 @@ export function buildTerrain(grid, { step = 1, aoDirs = 12, fogDen, blend = true
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
     fragmentShader: /* glsl */`
       uniform vec3 uSun, uSunCol, uGlint, uSheen, uHead, uPool, uSlab, uPaper, c0, c1, c2, uFill, uLine, uCyan, uAmber;
-      uniform float uSunTan, uRing, uLineK, uMinor, uSunK; uniform vec4 uSad; uniform vec3 uZen, uMid, uHor, uPink;
+      uniform float uSunTan, uRing, uLineK, uMinor, uSunK; uniform vec4 uSad; uniform vec3 uZen, uMid, uHor, uPink; uniform vec4 uWL[2]; uniform vec3 uWC[2];
       varying vec3 vW; varying vec3 vN; varying float vRel; varying float vAO; varying float vHor;
       ${FOG_GLSL}
       ${HAZE_GLSL}
@@ -171,6 +172,11 @@ export function buildTerrain(grid, { step = 1, aoDirs = 12, fogDen, blend = true
         col = mix(col, lc, line);
         col = mix(col, uCyan * 0.5, pool * 0.34); col += uCyan * pool * 0.3 * line;   // a cyan floor, no hot core
         col = mix(col, uAmber * 1.15, clamp(ring, 0.0, 1.0) * uRing);
+        // a small world over the land darks the ground under it a little and pours its light on it, most on the contour lines
+        for (int i = 0; i < 2; i++) { vec2 wd = vW.xz - uWL[i].xy; float wr = uWL[i].z; float wk = uWL[i].w;
+          float wq = dot(wd, wd) / (wr * wr);
+          col *= 1.0 - 0.4 * wk * exp(-wq * 3.0);
+          col += uWC[i] * wk * exp(-wq) * (0.22 + 2.2 * line); }
         // the page: a long shadow away from the low sun, a dark contact line at its foot, and paper light on the ground beside it
         vec2 sq = vW.xz - uSlab.xy; vec2 sd = -normalize(uSun.xz);
         float al = dot(sq, sd), ac = abs(dot(sq, vec2(-sd.y, sd.x)));

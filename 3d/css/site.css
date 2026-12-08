@@ -229,6 +229,7 @@ main > #resume { min-height: calc(100svh - var(--bar) - var(--foot)); padding: v
   .win--hero { height: var(--hero-win); }
   .win--end { height: 31svh; }   /* fits the last screen whole, above the Resume block and the footer */
   .win--mid { height: 30svh; }
+  .win--mid[data-win="D4a"], .win--mid[data-win="K2"], .win--mid[data-win="K3"], .win--mid[data-win="K4"], .win--mid[data-win="D5c"] { height: 40svh; }   /* publish B (FIXES-W5 ruling 1): the four Kingsley worlds and the screen (FIXES-W6 G4) need the full height beside the line */
   .win::before, .win::after { content: ""; position: absolute; left: 0; right: 0; height: 28px; pointer-events: none; }
   .win::before { top: 0; background: linear-gradient(180deg, var(--night), rgba(13, 2, 33, 0)); }
   .win::after { bottom: 0; background: linear-gradient(0deg, var(--night), rgba(13, 2, 33, 0)); }
@@ -297,12 +298,12 @@ main > #resume { min-height: calc(100svh - var(--bar) - var(--foot)); padding: v
 
 /* ---------- loading cover: the eclipse mark on the night sky until the scene is ready ----------
    Shown only under html.ld (the head script); a failed start (.no-webgl) drops it at once. main.js uncover() fades it
-   (html.ld-out, 0.34 s) and then removes html.ld. ld-bye hides it by itself 8 s after the first paint, whatever happens:
+   (html.ld-out, 0.34 s) and then removes html.ld. ld-bye hides it by itself 7.75 s after the first paint (under 8 s even when late), whatever happens:
    !important (with more specificity) keeps that one animation under the reduced-motion rule, which stops the rest. */
 @font-face { font-family: "Space Grotesk Cover"; font-weight: 400; font-style: normal; font-display: block; src: url("../fonts/space-grotesk-latin-400-normal.woff2") format("woff2"); }   /* the same file: the line never shows a fallback font */
 .ld-cover { display: none; }
 html.ld:not(.no-webgl) .ld-cover { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
-  background: radial-gradient(ellipse 60% 42% at 50% 50%, var(--panel), var(--night) 72%); animation: ld-bye 0.45s ease 7.55s forwards !important; }
+  background: radial-gradient(ellipse 60% 42% at 50% 50%, var(--panel), var(--night) 72%); animation: ld-bye 0.45s ease 7.3s forwards !important; }
 html.ld-out .ld-cover { opacity: 0; transition: opacity 0.34s ease; pointer-events: none; }
 html.ld #scene { transition: none; }   /* the scene is whole under the cover: the cover's fade is the only fade */
 .ld-cover .eclipse-spinner { --size: 76px; --spd: 1; }
