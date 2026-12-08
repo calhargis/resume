@@ -51,9 +51,9 @@ const KEYS = [
   { id: 'KH', z: -10, eye: [-4, 21.5, 8], tgt: [-1, 13.5, -34], fov: 44 },              // Kingsley heading: low, down the valley as it bends right into the Kingsley reach (S-4: aimed 4 left of SCENE's tgt u 3, so the sun clears the rail's 140 px fade)
   { id: 'KHb', z: -13, eye: [-4, 21.3, 7], tgt: [-1, 13.4, -35], fov: 44, anchor: 'D4a', at: 0.5 },
   { id: 'D4a', z: -20, rel: [-6, 9.6, 15], rtg: [1, -2.6, -12] },                        // Kingsley primary: the broad landing, the terraces climbing the bend behind it
-  { id: 'K2', z: -31, rel: [6, 12, 12], rtg: [-1.5, -3, -11] },                          // three terraces round the bend, seen from the inner bank
-  { id: 'K3', z: -40, rel: [7, 12, 12], rtg: [0.5, -3, -11] },                          // pb-fix: aim 2 right of publish A's (-1.5) so the K3 world gets the middle of its frame
-  { id: 'K4', z: -49, rel: [8, 12, 11], rtg: [-2, -3, -11] },
+  { id: 'K2', z: -31, rel: [5, 12, 12], rtg: [0.5, -3, -11] },                           // three terraces round the bend, seen from the inner bank (round C: eye 1 left and aim 2 right of publish B's rel [6, 12, 12], rtg [-1.5, -3, -11], so the K2 world gets the middle of its frame right of the line)
+  { id: 'K3', z: -40, rel: [7, 12, 12], rtg: [3.4, -3, -11] },                          // round C (CB, intc): aim 2.9 right of publish B's (0.5): the line keeps the left of the frame, the racks get the middle (intc: 3.4, not CB's 2.25: with CA's K4 aim -3.5 the racks left the stage's right side at 1280x720 just after the key)
+  { id: 'K4', z: -49, rel: [6.5, 12, 11], rtg: [-3.5, -3.4, -11] },                   // round C: eye and aim 1.5 left of publish B's (rel [8, 12, 11], rtg [-2, -3, -11]) and the aim 0.4 lower, so the K4 world gets the middle left of its frame, the line ahead runs clear on its right and the head stays clear of the LAUNCH and CLEAR buttons
   { id: 'D3', z: -55, eye: [15, 27, -32], tgt: [6, 8.7, -80], fov: 46 },              // Earlier experience: from the outer bank of the Kingsley apex, the head in the lower middle, the wells swinging back left ahead, far ranges and haze closing the top (S-3; the top edge stays 2.6 degrees above the horizon, under the sun's disc: no sun)
   { id: 'D3b', z: -57, eye: [15, 26.8, -33], tgt: [6, 8.6, -81], fov: 46, anchor: 'D4b', at: 0.5 },
   { id: 'D4b', z: -61.5, rel: [2.2, 8.6, 14], rtg: [0, -2.6, -14] },
@@ -61,9 +61,9 @@ const KEYS = [
   { id: 'D4d', z: -76.5, rel: [2.2, 8.6, 14], rtg: [0, -2.6, -14] },
   { id: 'D5', z: -86, eye: [-1, 20.0, -66], tgt: [-1, 8.2, -92.5], fov: 46 },          // across the bowl and its six posts to the far rim (pitch 24 degrees)
   { id: 'D5b', z: -93, eye: [-1, 20.0, -68], tgt: [-3.5, 8.2, -93.5], fov: 46 },
-  { id: 'D5c', z: -97, eye: [1.0, 19.5, -70], tgt: [1.5, 9.6, -96], fov: 46 },
+  { id: 'D5c', z: -97, eye: [4, 18.5, -80], tgt: [-3, 10.3, -102], fov: 46 },   // round C (CD): from the inner bank up the bowl: the line climbs to the conference world on the crest, far ranges behind it (was eye [1.0, 19.5, -70], tgt [1.5, 9.6, -96]: the world had only the upper band). Pitch 19.5 degrees: the top edge stays 3.5 degrees above the horizon, under the sun's disc (SCENE: no sun D4a to D10f)
   { id: 'D6', z: -104, eye: [0, 17.0, -92], tgt: [0, 6.0, -126] },                      // from the crest down into the projects valley (no sun from D4 to D10)
-  { id: 'D7a', z: -112, rel: [7, 5.2, 6], rtg: [-1, -0.2, -8] },                      // low side views across the three bowls
+  { id: 'D7a', z: -112, rel: [7, 7.8, 12], rtg: [-4.4, 0.4, -27.5] },   // round C (CD): from the inner bank, back and up the valley: the head and its pin low, the bowls winding up to the saddle, the eeper moon over the valley's mouth, far ranges and night sky behind (was rel [7, 5.2, 6], rtg [-1, -0.2, -8]: the moon hung over the next bowl's sparks and the line ran behind its horn). The sun is 43 degrees right of this heading: out of frame
   { id: 'D7b', z: -121, rel: [-4, 7, 10.5], rtg: [5.3, -0.8, -8] },   // worlds (F): from behind on the outer bank: the head, its pin and the bend ahead in frame, the right side open for the world (was rel [-7, 5.2, 6], rtg [1, -0.2, -8]: the head and the pin were out of frame)
   { id: 'D7c', z: -130, rel: [-6, 7.5, 10], rtg: [1, -1.5, -11] },   // publish A's camera exactly (pb-gate finding 1: the V canyon and the papers neck ahead); the GitHub world sits on the upper-right outer wall
   { id: 'D8', z: -138, eye: [-0.6, 14.2, -124], tgt: [0.6, 2.3, -164], at: 0.74 },    // the gate, as the Publications heading comes in
