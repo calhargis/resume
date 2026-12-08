@@ -30,6 +30,34 @@ const HAZE_GLSL = /* glsl */`
   uniform vec3 uHazeC;
 `;
 const hazeU = () => ({ uHazeC: { value: COL.coral } });
+// The sky behind a direction d without the sun: its gradient, the horizon haze, the plain under the horizon (skyBase) and the
+// three far ranges (skyRanges). buildSky draws the sun between the two; the terrain fades its farthest land into
+// skyRanges(skyBase(..)), so the far land joins the sky's ranges with no band, no silhouette and no gap (resume-v2 S-1).
+const SKYC = { zen: lin('#070111'), mid: lin('#130533'), hor: lin('#24104A') };
+const SKY_GLSL = /* glsl */`
+  vec3 skyPlain(float el, float toward, vec3 fogC, vec3 s2) {    // the glow on the plain falls off twice as fast under the horizon
+    return fogC * 1.12 + s2 * exp(-abs(el) / (el < 0.0 ? 1.3 : 2.6)) * (0.035 + 0.04 * pow(toward, 1.33)); }
+  vec3 skyBase(float el, float toward, vec3 fogC, vec3 zen, vec3 mid, vec3 hor, vec3 s1, vec3 s2) {
+    vec3 col = mix(hor, mid, smoothstep(0.0, 25.0, el)); col = mix(col, zen, smoothstep(25.0, 70.0, el));
+    col += s1 * 0.16 * exp(-abs(el) / 1.6) * (0.35 + 0.65 * toward);   // sun-side warmth and the coral haze band on the horizon
+    col += s2 * 0.05 * exp(-max(el, 0.0) / 9.0) * toward;
+    return mix(col, skyPlain(el, toward, fogC, s2), smoothstep(0.25, -0.25, el));   // below the horizon: the plain
+  }
+  // far ranges: three silhouettes by azimuth, lighter with distance, with a pass where the sun goes down
+  vec3 skyRanges(vec3 col, vec3 d, float el, float toward, float ew, vec3 sun, vec3 fogC, vec3 hor, vec3 s1, vec3 s2) {
+    float az = atan(d.x, -d.z), saz = atan(sun.x, -sun.z);
+    float pass = 1.0 - 0.8 * exp(-pow((az - saz) / 0.16, 2.0));
+    float pass3 = 1.0 - exp(-pow((az - saz) / 0.26, 2.0));
+    float m3 = (3.6 + 2.6 * (0.5 + 0.5 * sin(az * 2.9 + 2.2)) + 1.1 * sin(az * 7.3 + 5.0) + 0.45 * sin(az * 19.0 + 0.7)) * (0.06 + 0.94 * pass3) + 0.35;
+    float foot = smoothstep(-1.4, 0.6, el);                  // the feet melt into the plain over two degrees
+    float m1 = (1.1 + 1.5 * (0.5 + 0.5 * sin(az * 7.0 + 1.0)) + 0.8 * sin(az * 17.0 + 2.0) + 0.35 * sin(az * 41.0)) * pass + 0.25;
+    float m2 = (2.4 + 2.2 * (0.5 + 0.5 * sin(az * 4.3 + 4.0)) + 1.0 * sin(az * 11.0 + 0.5) + 0.4 * sin(az * 29.0 + 1.0)) * (0.25 + 0.75 * pass) + 0.3;
+    vec3 plain = skyPlain(el, toward, fogC, s2);
+    col = mix(col, mix(plain, mix(fogC, hor, 0.8) * 1.2 + s1 * 0.06 * toward, foot), (1.0 - smoothstep(m3 - ew, m3 + ew, el)) * 0.5);
+    col = mix(col, mix(plain, mix(fogC, hor, 0.55) * 1.05 + s1 * 0.035 * toward, foot), (1.0 - smoothstep(m2 - ew, m2 + ew, el)) * 0.8);
+    return mix(col, mix(plain, fogC * 0.8, foot), 1.0 - smoothstep(m1 - ew, m1 + ew, el));
+  }
+`;
 
 // ---------- terrain ----------
 // Bakes per vertex: aRel (height over the valley floor), aAO (openness), aHor (tangent of the terrain horizon toward the sun).
@@ -91,7 +119,7 @@ export function buildTerrain(grid, { step = 1, aoDirs = 12, fogDen, blend = true
       uSlab: { value: new THREE.Vector3(SLAB.u + cx(SLAB.z), SLAB.z, 0) }, uPaper: { value: lin('#FFF6FF') },
       c0: { value: lin('#0A0220') }, c1: { value: lin('#1B0A3F') }, c2: { value: lin('#3A1552') },
       uFill: { value: lin('#2A1A6E') }, uLine: { value: COL.muted }, uCyan: { value: COL.cyan }, uAmber: { value: COL.amber },
-      ...fogU(fogDen), ...hazeU(),
+      ...fogU(fogDen), ...hazeU(), uZen: { value: SKYC.zen }, uMid: { value: SKYC.mid }, uHor: { value: SKYC.hor }, uPink: { value: COL.pink },
     },
     transparent: blend,                                    // alpha is 1; the mesh draws first among the blended objects (renderOrder -1, the far land -2)
     vertexShader: /* glsl */`
@@ -101,10 +129,11 @@ export function buildTerrain(grid, { step = 1, aoDirs = 12, fogDen, blend = true
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
     fragmentShader: /* glsl */`
       uniform vec3 uSun, uSunCol, uGlint, uSheen, uHead, uPool, uSlab, uPaper, c0, c1, c2, uFill, uLine, uCyan, uAmber;
-      uniform float uSunTan, uRing, uLineK, uMinor, uSunK; uniform vec4 uSad;
+      uniform float uSunTan, uRing, uLineK, uMinor, uSunK; uniform vec4 uSad; uniform vec3 uZen, uMid, uHor, uPink;
       varying vec3 vW; varying vec3 vN; varying float vRel; varying float vAO; varying float vHor;
       ${FOG_GLSL}
       ${HAZE_GLSL}
+      ${SKY_GLSL}
       // a line of constant screen width w (px); it fades out as lines crowd (fwidth between f0 and f1 periods per px)
       float contour(float f, float w, float f0, float f1) { float fw = fwidth(f); float d = abs(fract(f - 0.5) - 0.5) / max(fw, 1e-5);
         return (1.0 - smoothstep(w - 0.5, w + 0.5, d)) * (1.0 - smoothstep(f0, f1, fw)); }
@@ -155,6 +184,14 @@ export function buildTerrain(grid, { step = 1, aoDirs = 12, fogDen, blend = true
         float tw = pow(max(dot(normalize(-V.xz), normalize(uSun.xz)), 0.0), 6.0);
         vec3 airC = uFogCol * 1.25 + uHazeC * (0.025 + 0.09 * tw);
         col = mix(col, airC, smoothstep(110.0, 420.0, dist) * 0.92);
+        // the farthest land takes the colour of the sky behind it (the sky's own law, without the sun): it melts into the far
+        // ranges, so the coarse far grid never shows a pale band or a saw-tooth line against them
+        float far = smoothstep(140.0, 340.0, dist);   // from 140: the sun-pass corridor seen from D8 reads as a range, not a notch (S-2)
+        if (far > 0.0) {
+          vec3 d = -V; float el = degrees(asin(clamp(d.y, -1.0, 1.0)));
+          vec3 sky = skyRanges(skyBase(el, tw, uFogCol, uZen, uMid, uHor, uHazeC, uPink), d, el, tw, fwidth(el) * 1.2, uSun, uFogCol, uHor, uHazeC, uPink);
+          col = mix(col, sky, far);
+        }
         gl_FragColor = vec4(col, 1.0);
         ${OUT_GLSL}
       }`,
@@ -194,7 +231,7 @@ export function buildFarLand(mat, { spacing = 5, x0 = -340, x1 = 360, z0 = 230, 
       nor[o * 3] = -gx * il; nor[o * 3 + 1] = il; nor[o * 3 + 2] = -gz * il;
       rel[o] = e - f; ao[o] = 0.92;
       let h = -1;
-      for (let k = 1; k <= 20; k++) { const t = k * k * 0.6, s = (energyLook(x + sx * t, z + sz * t) - e) / t; if (s > h) h = s; }
+      for (let k = 1; k <= 8; k++) { const t = k * k * 3.75, s = (energyLook(x + sx * t, z + sz * t) - e) / t; if (s > h) h = s; }   // 8 samples to 240 units (was 20 at 0.6 k^2: S-6 start-up cut)
       hor[o] = h;
     }
   }
@@ -223,7 +260,7 @@ export function buildSky(fogDen) {
     side: THREE.DoubleSide, depthWrite: false, depthTest: false,
     uniforms: {
       uSun: SUN_U, uRad: { value: 3.75 * Math.PI / 180 }, uTime: { value: 0 }, uArc: { value: 1 },
-      zen: { value: lin('#070111') }, mid: { value: lin('#130533') }, hor: { value: lin('#24104A') },
+      zen: { value: SKYC.zen }, mid: { value: SKYC.mid }, hor: { value: SKYC.hor },
       s0: { value: COL.amber }, s1: { value: COL.coral }, s2: { value: COL.pink }, s3: { value: COL.violet },
       ...fogU(fogDen),
     },
@@ -235,18 +272,14 @@ export function buildSky(fogDen) {
     fragmentShader: /* glsl */`
       uniform vec3 uSun, zen, mid, hor, s0, s1, s2, s3, uFogCol; uniform float uRad, uTime, uFogDen, uArc;
       varying vec3 vDir;
+      ${SKY_GLSL}
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
         vec3 d = normalize(vDir);
         float el = degrees(asin(clamp(d.y, -1.0, 1.0)));
-        vec3 col = mix(hor, mid, smoothstep(0.0, 25.0, el)); col = mix(col, zen, smoothstep(25.0, 70.0, el));
-        // sun-side warmth and the coral haze band on the horizon
         float toward = pow(max(dot(normalize(d.xz), normalize(uSun.xz)), 0.0), 6.0);
-        col += s1 * 0.16 * exp(-abs(el) / 1.6) * (0.35 + 0.65 * toward);
-        col += s2 * 0.05 * exp(-max(el, 0.0) / 9.0) * toward;
-        // below the horizon: the plain, fog with a faint pink glow. The apron uses the same law, so no seam shows.
-        vec3 plain = uFogCol * 1.12 + s2 * exp(-abs(el) / 2.6) * (0.035 + 0.12 * pow(toward, 1.33));
-        col = mix(col, plain, smoothstep(0.25, -0.25, el));
+        // gradient, haze band and, below the horizon, the plain (fog with a faint pink glow; the apron uses the same law)
+        vec3 col = skyBase(el, toward, uFogCol, zen, mid, hor, s1, s2);
         // the eclipse sun: striped disc, as the live site's .scene__sun
         vec3 sx = normalize(cross(vec3(0.0, 1.0, 0.0), uSun)); vec3 sy = cross(uSun, sx);
         vec2 p = vec2(dot(d, sx), dot(d, sy)) / sin(uRad);
@@ -268,18 +301,7 @@ export function buildSky(fogDen) {
         float arc = smoothstep(0.80, 0.93, abs(cos(ang)));
         float ringd = abs(r - 1.8);
         col += s2 * 0.9 * arc * (1.0 - smoothstep(0.0, aa + 0.012, ringd)) * vis * 0.35 * uArc;   // uArc: 0 while the disc is cut by the frame
-        // far ranges: three silhouettes by azimuth, lighter with distance, with a pass where the sun goes down
-        float az = atan(d.x, -d.z), saz = atan(uSun.x, -uSun.z);
-        float pass = 1.0 - 0.8 * exp(-pow((az - saz) / 0.16, 2.0));
-        float pass3 = 1.0 - exp(-pow((az - saz) / 0.26, 2.0));
-        float m3 = (3.6 + 2.6 * (0.5 + 0.5 * sin(az * 2.9 + 2.2)) + 1.1 * sin(az * 7.3 + 5.0) + 0.45 * sin(az * 19.0 + 0.7)) * (0.06 + 0.94 * pass3) + 0.35;
-        float foot = smoothstep(-1.4, 0.6, el);                  // the feet melt into the plain over two degrees
-        float m1 = (1.1 + 1.5 * (0.5 + 0.5 * sin(az * 7.0 + 1.0)) + 0.8 * sin(az * 17.0 + 2.0) + 0.35 * sin(az * 41.0)) * pass + 0.25;
-        float m2 = (2.4 + 2.2 * (0.5 + 0.5 * sin(az * 4.3 + 4.0)) + 1.0 * sin(az * 11.0 + 0.5) + 0.4 * sin(az * 29.0 + 1.0)) * (0.25 + 0.75 * pass) + 0.3;
-        float ew = fwidth(el) * 1.2;
-        col = mix(col, mix(plain, mix(uFogCol, hor, 0.8) * 1.2 + s1 * 0.06 * toward, foot), (1.0 - smoothstep(m3 - ew, m3 + ew, el)) * 0.5);
-        col = mix(col, mix(plain, mix(uFogCol, hor, 0.55) * 1.05 + s1 * 0.035 * toward, foot), (1.0 - smoothstep(m2 - ew, m2 + ew, el)) * 0.8);
-        col = mix(col, mix(plain, uFogCol * 0.8, foot), 1.0 - smoothstep(m1 - ew, m1 + ew, el));
+        col = skyRanges(col, d, el, toward, fwidth(el) * 1.2, uSun, uFogCol, hor, s1, s2);   // far ranges (SKY_GLSL)
         col += (hash(gl_FragCoord.xy) - 0.5) / 255.0 * 1.5;      // dither: no banding in the dark gradient
         gl_FragColor = vec4(col, 1.0);
         ${OUT_GLSL}
@@ -302,7 +324,7 @@ export function buildBackdrop(fogDen) {
       void main(){ vec3 v = vW - cameraPosition; float d = length(v); v /= d;
         vec3 col = applyFog(uCol, d) * 1.12;
         float toward = pow(max(dot(normalize(v.xz), normalize(uSun.xz)), 0.0), 8.0);
-        col += uHaze * exp(-abs(degrees(asin(v.y))) / 2.6) * (0.035 + 0.12 * toward);       // the plain picks up the horizon glow (same law as the sky's plain)
+        float ae = degrees(asin(v.y)); col += uHaze * exp(-abs(ae) / (ae < 0.0 ? 1.3 : 2.6)) * (0.035 + 0.12 * toward);   // the plain picks up the horizon glow (skyPlain's falloff, but its own 0.12 term and toward pow(.., 8) with no ^1.33)
         gl_FragColor = vec4(col,1.0); ${OUT_GLSL} }`,
   });
   const apron = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800).rotateX(-Math.PI / 2), fogMat('#150736'));

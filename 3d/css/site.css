@@ -295,12 +295,32 @@ main > #resume { min-height: calc(100svh - var(--bar) - var(--foot)); padding: v
   .no-webgl .win--hero { background-image: url("../poster-mobile.jpg"); }
 }
 
+/* ---------- loading cover: the eclipse mark on the night sky until the scene is ready ----------
+   Shown only under html.ld (the head script); a failed start (.no-webgl) drops it at once. main.js uncover() fades it
+   (html.ld-out, 0.34 s) and then removes html.ld. ld-bye hides it by itself 8 s after the first paint, whatever happens:
+   !important (with more specificity) keeps that one animation under the reduced-motion rule, which stops the rest. */
+@font-face { font-family: "Space Grotesk Cover"; font-weight: 400; font-style: normal; font-display: block; src: url("../fonts/space-grotesk-latin-400-normal.woff2") format("woff2"); }   /* the same file: the line never shows a fallback font */
+.ld-cover { display: none; }
+html.ld:not(.no-webgl) .ld-cover { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+  background: radial-gradient(ellipse 60% 42% at 50% 50%, var(--panel), var(--night) 72%); animation: ld-bye 0.45s ease 7.55s forwards !important; }
+html.ld-out .ld-cover { opacity: 0; transition: opacity 0.34s ease; pointer-events: none; }
+html.ld #scene { transition: none; }   /* the scene is whole under the cover: the cover's fade is the only fade */
+.ld-cover .eclipse-spinner { --size: 76px; --spd: 1; }
+/* transform and opacity only, so the compositor runs the mark while the main thread builds the scene */
+.ld-cover .eclipse-spinner__ring { width: 0.76em; height: 0.76em; border-width: 0.016em; animation-name: ld-expand; }
+.ld-cover .eclipse-spinner__arc { animation: eclipse-spin 2.4s linear infinite reverse; }
+.ld-cover .eclipse-spinner__sun-slits { animation: none; }
+.ld-cover__line { font: 400 13px/1 "Space Grotesk Cover", var(--body); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+@keyframes ld-expand { 0% { transform: scale(0.55); opacity: 0; } 12% { opacity: 0.9; } 90% { opacity: 0.55; } 100% { transform: scale(1); opacity: 0; } }
+@keyframes ld-bye { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+@media (prefers-reduced-motion: reduce) { html.ld:not(.no-webgl) .ld-cover { background: var(--night); } }   /* flat: headless dither of the gradient changes between stills */
+
 /* ---------- print: a plain resume ---------- */
 @media print {
   :root { --night: #fff; --deep: #fff; --panel: #fff; --text: #14040C; --muted: #2A2233; --cyan: #4A2A7A; --pink: #B0123E; --amber: #7A5A00; --hair: #C9C3D6; --gap: 22pt; color-scheme: light; }
   html, body { background: #fff; }
   body { font: 400 10.5pt/1.45 var(--body); color: var(--muted); overflow: visible; }
-  .skip, .topbar, .stage, .stage-controls, .win, .role__typed, .pills svg, .card::before, .skillgroup::before, .footer::before { display: none !important; }
+  .skip, .ld-cover, .topbar, .stage, .stage-controls, .win, .role__typed, .pills svg, .card::before, .skillgroup::before, .footer::before { display: none !important; }
   main, .footer { position: static; width: auto; max-width: 760px; margin: 0 auto; padding: 0 24px; background: #fff; }
   main { padding-top: 28pt; }
   main > section, .panel { padding: 0 !important; background: none; }

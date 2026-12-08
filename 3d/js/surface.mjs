@@ -83,15 +83,25 @@ const HILLS = [];                                       // upland hills; masked 
 }
 
 export function energy(x, z) { return energyRaw(x, z, true); }
+// The terms that depend on z only, kept for the last z asked (a grid row asks for the same z 201 times): the same numbers,
+// computed once per row instead of once per point (S-6 start-up cut).
+const ROW = { z: NaN, c: 0, k: 0, b: 0, tilt: 0, sn: 1, f: 0 };
+function row(z) {
+  if (z !== ROW.z) {
+    const sl = cxSlope(z);
+    ROW.z = z; ROW.c = cx(z); ROW.k = knot(K_K, z); ROW.b = knot(B_K, z); ROW.f = F(z);
+    ROW.tilt = 0.003 * sstep(-152, -154, z) * (1 - sstep(-174, -176, z)); ROW.sn = Math.sqrt(1 + sl * sl);
+  }
+  return ROW;
+}
 function energyRaw(x, z, masked) {
-  const u = x - cx(z);
-  const k = knot(K_K, z), b = knot(B_K, z);
-  const tilt = 0.003 * sstep(-152, -154, z) * (1 - sstep(-174, -176, z));
-  const sl = cxSlope(z), un = u / Math.sqrt(1 + sl * sl);   // across the valley, square to its line (graft from B)
+  const R = row(z), u = x - R.c;
+  const k = R.k, b = R.b, tilt = R.tilt;
+  const un = u / R.sn;                                     // across the valley, square to its line (graft from B)
   const u2 = un * un;
   let W = k * u2 + b * u2 * u2 + tilt * u;
   if (W > 0) W = 7 * Math.tanh(W / 7);
-  let E = F(z) + W;
+  let E = R.f + W;
   for (let i = 0; i < BUMPS.length; i++) {
     const q = BUMPS[i], du = u - q[0], dz = z - q[1], s2 = q[3] * q[3], d2 = du * du + dz * dz;
     if (d2 < 12 * s2) E += q[2] * Math.exp(-d2 / (2 * s2));
@@ -114,7 +124,7 @@ function energyRaw(x, z, masked) {
 // (scene.js buildFarLand) and the ribbon's look both read it, so they meet without a seam.
 export function energyLook(x, z) {
   const zc = z > Z0 ? Z0 : z < Z1 ? Z1 : z;
-  const past = Math.max(0, Z1 - z), u = x - cx(zc), d = Math.abs(u) + Math.max(0, z - Z0) * 0.6 + past * 0.6;
+  const past = Math.max(0, Z1 - z), u = x - row(zc).c, d = Math.abs(u) + Math.max(0, z - Z0) * 0.6 + past * 0.6;
   let E = energyRaw(x, zc, false);   // past the page the floor climbs out of the valley
   let g = sstep(24, 110, d);
   // a pass where the sun goes down (as the sky's far ranges have): the ranges on the sun's line stay low
@@ -144,7 +154,8 @@ export function buildGrid() {
   for (let j = 0; j < NZ; j++) {
     const z = Z0 - j * DZ, c = cx(z);
     CXJ[j] = c; SJ[j] = cxSlope(z);
-    for (let i = 0; i < NX; i++) { const x = X0 + i * DX + c; E[j * NX + i] = energy(x, z); L[j * NX + i] = energyLook(x, z); }
+    // |u| <= 20: the look equals the physics exactly (no side mask, no ranges, no settle there), so it is copied (S-6 start-up cut)
+    for (let i = 0; i < NX; i++) { const x = X0 + i * DX + c, o = j * NX + i; E[o] = energy(x, z); L[o] = Math.abs(X0 + i * DX) <= 20 ? E[o] : energyLook(x, z); }
   }
   for (let j = 0; j < NZ; j++) {
     const ja = Math.max(0, j - 1), jb = Math.min(NZ - 1, j + 1);

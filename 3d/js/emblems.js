@@ -14,23 +14,25 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // Fix round (FIXES C3): an object shrinks away before it reaches a stage edge, so most ends `b` moved up (desk review).
 export const SHOW = {
   // Ends that touch the next start are tuned so two never show at once (the check's transit test proves both).
-  orem: [14, 3, -1.5, 2.2], front: [2.2, 2, -0.8, 2], back: [4, 2, -3, 2], data: [4, 2, -2, 2],
-  kingsley: [5, 3, -2.5, 2], jobnimbus: [3, 3, -2.5, 3], familysearch: [5, 3, -2, 2.5], byura: [5, 3, -2.5, 4.5],
+  orem: [14, 3, -1.5, 2.2], front: [2.2, 2, -0.8, 2], back: [4, 2, -3, 2], data: [3.5, 2, -2, 2],   // places: data 4 -> 3.5 (back and data met in transit)
+  kingsley: [5, 3, -2.5, 2], jobnimbus: [3, 3, -1.5, 3], familysearch: [5, 3, -1.2, 2.5], byura: [5, 3, -2.5, 4.5],   // places: jobnimbus b -2.5 -> -1.5, familysearch b -2 -> -1.2 (they left the stage as the eye swings)
   cap: [9, 3, -2, 2], screen: [4, 2, -1.3, 1.8], eeper: [7, 3, -1.5, 2], car: [4.3, 2, -0.6, 2], github: [5, 2, -0.3, 3.5],
 };
 // Phone and tablet windows (data-win) and the emblems each one draws (FIXES D1: each object in the window next to its
 // own card). An entry is an id, or [id, scale], or [id, scale, { du, dz, h }]: scale is that window's scale (0 = the
 // automatic one, winScale) and the offset moves the emblem from its desktop place in that window only (FIXES D2).
 export const WINDOWS = {
-  D1: [['orem', 0, { du: -0.8, h: 0.5 }]],
-  D2b: [['front', 0, { du: -1.4 }], ['back', 0, { du: 3.3, h: -1 }], 'data'],   // resume-v2 scene: front du -2.4 -> -1.4, back du 2.5 -> 3.3
+  // places (resume-v2): each window offset below keeps the phone place of the scene build where the desktop place moved
+  D1: [['orem', 0, { du: -0.8, h: -0.7 }]],
+  D2b: [['front', 0, { du: -2.2 }], ['back', 0, { du: 1.2, h: -2.8 }]],   // places (FIXES-W3 3.4): data moved to KH; pafix (FIXES-PA F2): back joins front here (its only phone window)
   // resume-v2 scene build: windows KH, K2, K3, K4 draw the land only until the Kingsley objects exist (objects lane)
-  D4a: ['kingsley'],
-  D3: [['jobnimbus', 0, { du: -3 }]],
+  KH: [['data', 0.8]],                                   // places: the window after the Data card (K2, K3, K4 stay land only)
+  D4a: [['kingsley', 0, { h: -0.2 }]],
+  D3: [['jobnimbus', 4.0, { du: -3.2, h: -1.4 }]],       // places: fixed scale 4.0 (the new D3 camera is far: auto 3.0 drew 35 px on a phone on its side); du clears its pin post
   D4c: [['familysearch', 0, { du: -2 }], ['byura', 0, { du: 2 }]],
-  D5b: [['cap', 0, { du: -2 }], ['screen', 1.15, { du: -2, dz: 3, h: 0.6 }]],
-  D6: [['eeper', 1.8, { du: -1.8, h: 0.9 }]],
-  D7b: [['car', 0, { du: 0.6, h: 0.5 }], ['github', 2.8, { du: -1.5, h: -1.2 }]],   // resume-v2 scene: car du 1.5 -> 0.6
+  D5b: [['cap', 0, { du: -2, h: -1.2 }], ['screen', 1.15, { du: -1.6, dz: 2.5, h: 0.6 }]],
+  D6: [['eeper', 1.8, { du: -1.8, h: -0.7 }]],
+  D7b: [['car', 0, { du: 1.6, h: 0.5 }], ['github', 2.8, { du: -1.5, h: -3.0 }]],   // resume-v2 scene: car du 1.5 -> 0.6; places: offsets follow the new desktop places; pafix (F1): car du 1.1 -> 1.6 (the new D7b camera put github over it)
 };
 export const SHORT_WIN = 200;                           // a window under this CSS height (a phone on its side) is short (FIXES D3)
 // Capacities for all 13 emblems at once (the warm-up draws every one). EMBLEMS 3.3.
@@ -92,7 +94,8 @@ function carEmblem(N) {                                 // N = +1: the nose is a
   const zs = [-1.3, -0.78, -0.26, 0.26, 0.78, 1.3];
   // Fix round: dark violet body and cabin with cyan outlines (the cyan faces read pale); a low, long cabin (it read as a pickup);
   // du 0.8 -> 0.2 (it left by the right edge at full size as the eye swings to D7c).
-  return { id: 'car', card: 'D7b', face: 'D7b', at: { du: 0.2, dz: -3.0, h: 2.9 }, scale: 0.78, tilt: -0.15, bob: 0.05, sway: 0,
+  return { id: 'car', card: 'D7b', face: 'D7b', at: { du: -0.3, dz: -3.0, h: 2.9 }, scale: 0.6,   // places: du 0.2 -> -0.3, scale 0.78 -> 0.6 (304 px wide on the new land; max 240)
+      tilt: -0.15, bob: 0.05, sway: 0,
     box: [[0, -0.1, 0, 1.7, 0.3, 0.8, 'violet@0.25', 'cyan', 0], [-0.15 * N, 0.14, 0, 0.8, 0.18, 0.66, 'violet@0.25', 'cyan', 0]],   // body; cabin set back from the nose
     loop: [-0.55, 0.55].flatMap((x) => [-0.49, 0.49].map((z) => [x, -0.25, z, 0.17, 12, 'xy', 'cyan', 0.8, 0])),   // FIXES-2 S2: wheels
     rod: [-0.55, 0.55].flatMap((x) => [-0.42, 0.42].map((z) => [x, -0.25, z - 0.06, x, -0.25, z + 0.06, 0.17, 'muted', 0])),
@@ -112,7 +115,7 @@ export const EMBLEMS = [
   // 1. City of Orem: a city hall (EMBLEMS 2.1)
   // Fix round: scale 1 -> 1.2; middle box muted -> violet and columns text -> amber (no chalky faces, C1);
   // window lights 0.12 -> 0.2, off 0.4 -> 0.15 (visible at this size).
-  { id: 'orem', card: 'D1b', face: 'D1b', at: { du: -0.5, dz: 0, h: 6.5 }, scale: 1.2,          // fix round: du -1.0 -> -0.5, h 6.0 -> 6.5 (clear of the line at 1.2)
+  { id: 'orem', card: 'D1b', face: 'D1b', at: { du: -0.5, dz: 0, h: 7.7 }, scale: 1.2,   // fix round: du -1.0 -> -0.5, h 6.0 -> 6.5; places: h 6.5 -> 7.7 (the winding line ran behind it)
     box: [[0, -1.27, 0, 3.0, 0.16, 1.4, 'amber', 'amber', 0], [0, -1.11, 0, 2.6, 0.16, 1.2, 'amber', 'amber', 0],
       [0, -0.62, -0.25, 2.2, 0.8, 0.5, 'violet', 0, 0], [0, 0, 0, 2.7, 0.45, 1.1, 'amber', 'amber', 0]],
     gable: [[0, 0.225, 0, 2.7, 0.45, 1.0, 'amber', 0]],
@@ -128,7 +131,7 @@ export const EMBLEMS = [
   // Scale 1.0, du 3.8, h 6.2 (fix rounds: 0.6 -> 0.85 -> 1.0, du 3.4 -> 2.6 -> 3.8); slabs 0.22 deep (the rim shows a side), so
   // the face lines and lights sit on the front faces (z 0.12 and 0.37); the phone (1.5 tall) has a home bar, not a fourth
   // list line; the loading lines change 0.1 -> 1.0 (0.35 -> 0.9 did not show at this size).
-  { id: 'front', card: 'D2a', face: 'D2a', at: { du: 3.8, dz: -1.0, h: 6.2 }, scale: 1.0,
+  { id: 'front', card: 'D2a', face: 'D2a', at: { du: 4.6, dz: -1.0, h: 6.2 }, scale: 1.0,   // places: du 3.8 -> 4.6 (20 px from the stage edge as it fades)
     box: [[-0.3, 0.1, 0, 2.0, 1.3, 0.22, 'cyan', 'cyan', 0], [0.85, -0.2, 0.25, 0.72, 1.5, 0.22, 'pink', 'pink', 0]],
     light: [[-1.15, 0.64, 0.12, 0.07, 'pink', 1.0, 0], [-1.03, 0.64, 0.12, 0.07, 'amber', 1.0, 0], [-0.91, 0.64, 0.12, 0.07, 'cyan', 1.0, 0]],
     line: [
@@ -142,7 +145,7 @@ export const EMBLEMS = [
     } },
   // 3. Backend: a gear between curly braces (EMBLEMS 2.3)
   // Fix round: scale 1 -> 1.25; braces +text -> +cyan, radius 0.05 -> 0.04 (chalky); teeth outlined coral; hub 0.14 -> 0.10.
-  { id: 'back', card: 'D2b', face: 'D2b', at: { du: 0, dz: 0, h: 4.0 }, scale: 1.25,
+  { id: 'back', card: 'D2b', face: 'D2b', at: { du: 0.5, dz: 0, h: 5.6 }, scale: 1.25,   // places: du 0 -> 0.5, h 4.0 -> 5.6 (clear of the line)
     rod: [[0, 0, -0.11, 0, 0, 0.11, 0.5, 'coral', 1], ...braceRods(braceL), ...braceRods(braceL.map(([x, y]) => [-x, y]))],
     box: Array.from({ length: 8 }, (_, k) => { const a = k * Math.PI / 4; return [0.6 * Math.cos(a), 0.6 * Math.sin(a), 0, 0.22, 0.22, 0.22, 'coral', 'coral', 1, a]; }),
     ball: [[0, 0, 0.13, 0.10, 0.10, 0.10, '+amber', 1]],
@@ -169,7 +172,7 @@ export const EMBLEMS = [
   // dark body (coral@0.4) with an amber outline; the windows are dark 0.22 panes with an amber outline and an amber light
   // each that comes on in turn (the sign of life, as orem); the door is a dark body with an amber outline (C1); the roof
   // slope lines also on the back.
-  { id: 'kingsley', card: 'D4a', face: 'D4a', at: { du: 3.9, dz: -0.5, h: 5.0 }, scale: 0.8,   // du 3.4 -> 3.9 (fix rule 2)
+  { id: 'kingsley', card: 'D4a', face: 'D4a', at: { du: 3.9, dz: -0.5, h: 5.0 }, scale: 1.05,   // du 3.4 -> 3.9 (fix rule 2); places: scale 0.8 -> 1.05 (117 px wide; min 150)
     box: [[0, -0.45, 0, 1.8, 1.3, 1.2, 'coral@0.4', 'amber', 0], [0.5, 0.55, -0.2, 0.22, 0.5, 0.22, 'coral', 0, 0],
       [0, -0.82, 0.61, 0.32, 0.56, 0.02, 'violet', 'amber', 0],
       ...KS_WIN.map(([x, y]) => [x, y, 0.61, 0.22, 0.22, 0.02, 'violet', 'amber', 0])],   // FIXES-2 S3: dark panes, amber outline
@@ -182,7 +185,8 @@ export const EMBLEMS = [
       out.lightK[4] = still ? 0.8 : 0.55 + 0.35 * Math.sin(2 * Math.PI * t / 1.8);
     } },
   // 6. JobNimbus: a magnifying glass over a bug (EMBLEMS 2.6)
-  { id: 'jobnimbus', card: 'D4b', face: 'D4b', at: { du: 1.5, dz: -0.5, h: 4.6 }, scale: 1.15,   // scale 1 -> 1.15 (fix round); du 3.4 -> 1.5 (resume-v2 scene: the well frame swings with the bend)
+  { id: 'jobnimbus', card: 'D4b', face: 'D4b', at: { du: 0.2, dz: -0.5, h: 6.4 }, scale: 1.0,   // places: du 1.5 -> 0.2, h 4.6 -> 6.4, scale 1.15 -> 1.0 (it left by the right edge after its key)
+       // scale 1 -> 1.15 (fix round); du 3.4 -> 1.5 (resume-v2 scene: the well frame swings with the bend)
     ball: [[-0.2, -0.25, 0, 0.3, 0.4, 0.2, 'pink', 0], [-0.2, 0.28, 0, 0.17, 0.17, 0.17, 'pink', 0]],
     line: [
       ...[0, -0.25, -0.5].flatMap((y) => [[-0.45, y, -0.75, y + 0.1], [-0.75, y + 0.1, -0.85, y - 0.1]].flatMap(([ax, ay, bx, by]) => [
@@ -227,7 +231,7 @@ export const EMBLEMS = [
   // (at 0 the board's top caught the sun as a white glare; at +0.25 it hid the skull).
   // Scale 1.35, du -2.6, h 5.8 (clear of the near line at 1280x720); the board's rim violet@0.15 (seen edge-on its top filled
   // with the rim colour and was the lightest face; muted, the critic's value, made it chalky white); tassel 0.35 rad.
-  { id: 'cap', card: 'D5b', face: 'D5b', at: { du: -2.6, dz: -1.0, h: 5.8 }, scale: 1.35, tilt: 0.12,
+  { id: 'cap', card: 'D5b', face: 'D5b', at: { du: -2.6, dz: -1.0, h: 7.0 }, scale: 1.35, tilt: 0.12,   // places: h 5.8 -> 7.0
     box: [[0, 0.25, 0, 2.26, 0.08, 2.26, 'violet@0.15', 'cyan', 0, 0, Math.PI / 4]],           // the board, a corner to +x
     rod: [[0, -0.4, 0, 0, 0.21, 0, 0.62, 'violet', 0], [1.45, 0.29, 0, 1.45, -0.25, 0, 0.035, '+amber', 1]],
     ball: [[0, 0.31, 0, 0.08, 0.08, 0.08, '+amber', 0], [1.45, -0.35, 0, 0.07, 0.14, 0.07, '+amber', 1]],
@@ -241,7 +245,7 @@ export const EMBLEMS = [
   // 40 px or more under the top bar and the body 0.9 over the ground; the bars are dark bodies with coloured outlines and a
   // thin glowing top each (they were flat pastel paint); frame and top case outlined cyan, base line cyan.
   // After the grow each bar breathes on its own (height 0.7 .. 1.0, period 3 s, 1 s apart: motion groups 1 to 3).
-  { id: 'screen', card: 'D5c', face: 'D5c', at: { du: -3.0, dz: -1.0, h: 2.5 }, scale: 2.1, tilt: 0,
+  { id: 'screen', card: 'D5c', face: 'D5c', at: { du: -3.4, dz: -0.5, h: 2.5 }, scale: 2.1, tilt: 0,   // places: du -3.0 -> -3.4, dz -1.0 -> -0.5 (top 40 -> 47 px under the bar at 1280x720, clear of its pin)
     box: [[0, 0.35, 0, 1.9, 1.15, 0.05, 'violet', 'cyan', 0], [0, 0.96, 0, 2.0, 0.1, 0.1, 'violet', 'cyan', 0],
       ...SCR_BARS.map(([x, hh, c], k) => [x, -0.1 + hh / 2, 0.05, 0.24, hh, 0.06, 'violet', c, k + 1])],
     line: [[-0.7, -0.1, 0.08, 0.7, -0.1, 0.08, 'cyan', 0.6, 0]],
@@ -258,7 +262,7 @@ export const EMBLEMS = [
   // Fix round: the moon has a body (dark slabs along the crescent, amber rim, inside its two glowing edge arcs); the camera
   // is a 0.7 x 0.48 box with a pink lens (the dark ball did not read); scale 1.15, du 0.5, h 2.8 (out of the corner;
   // at -1.2 it left by the left edge at full size as the eye swings to D7b).
-  { id: 'eeper', card: 'D7a', face: 'D7a', at: { du: 0.5, dz: -5.0, h: 2.8 }, scale: 1.15,
+  { id: 'eeper', card: 'D7a', face: 'D7a', at: { du: 0.5, dz: -5.0, h: 4.4 }, scale: 1.15,   // places: h 2.8 -> 4.4
     loop: [[-0.2, 0, 0, 0.8, 20, 'xy', 'amber', 0.95, 0, 61, 299], [0.2, 0, 0, 0.7, 16, 'xy', 'amber', 0.95, 0, 91, 269]],
     line: [[0.45, 0.35, 0.3], [0.75, 0.62, 0.24], [1.0, 0.85, 0.18]].flatMap(([x, y, z]) => [   // three Zs: top, diagonal, bottom
       [x, y, 0, x + z, y, 0, 'cyan', 0.85, 1], [x + z, y, 0, x, y - z, 0, 'cyan', 0.85, 1], [x, y - z, 0, x + z, y - z, 0, 'cyan', 0.85, 1]]),
@@ -280,7 +284,7 @@ export const EMBLEMS = [
   // glowing link (r 0.025, as the molecule's bonds; inside a disc it is hidden) shows between two discs. The branch
   // leaves main at commit 2 and merges at commit 5; an arrow head points into the merge and an amber ring (r 0.25)
   // marks it. One amber runner light (0.14) runs the branch. FIXES-3 A1: the wider spacing with scale 0.8 -> 0.65.
-  { id: 'github', card: 'D7c', face: 'D7c', at: { du: -0.3, dz: -2.0, h: 3.6 }, scale: 0.65,
+  { id: 'github', card: 'D7c', face: 'D7c', at: { du: -0.3, dz: -2.0, h: 5.4 }, scale: 0.65,   // places: h 3.6 -> 5.4 (off the papers neck in the D7c frame)
     ball: [...GIT_MAIN.map((x) => [x, GIT_Y, 0, 0.16, 0.16, 0.04, 'cyan', 0]),
       ...GIT_B.slice(1, 3).map(([x, y]) => [x, y, 0, 0.15, 0.15, 0.04, 'pink', 0])],
     rod: [...GIT_MAIN.slice(1).map((x, k) => [GIT_MAIN[k], GIT_Y, 0, x, GIT_Y, 0, 0.025, '+cyan', 0]),

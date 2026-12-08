@@ -48,14 +48,14 @@ const KEYS = [
   { id: 'D2a', z: 10, eye: [5, 22.5, 24], tgt: [2.5, 16.3, -4], fov: 46 },
   { id: 'D2b', z: 4, eye: [5, 22.5, 22], tgt: [3.2, 16.3, -6], fov: 46 },
   { id: 'D2c', z: -3, eye: [4, 22.3, 19], tgt: [3.2, 16.1, -9], fov: 46 },
-  { id: 'KH', z: -10, eye: [-4, 21.5, 8], tgt: [3, 13.5, -34], fov: 44 },               // Kingsley heading: low, down the valley as it bends right into the Kingsley reach
-  { id: 'KHb', z: -13, eye: [-4, 21.3, 7], tgt: [3, 13.4, -35], fov: 44, anchor: 'D4a', at: 0.5 },
+  { id: 'KH', z: -10, eye: [-4, 21.5, 8], tgt: [-1, 13.5, -34], fov: 44 },              // Kingsley heading: low, down the valley as it bends right into the Kingsley reach (S-4: aimed 4 left of SCENE's tgt u 3, so the sun clears the rail's 140 px fade)
+  { id: 'KHb', z: -13, eye: [-4, 21.3, 7], tgt: [-1, 13.4, -35], fov: 44, anchor: 'D4a', at: 0.5 },
   { id: 'D4a', z: -20, rel: [-6, 9.6, 15], rtg: [1, -2.6, -12] },                        // Kingsley primary: the broad landing, the terraces climbing the bend behind it
   { id: 'K2', z: -31, rel: [6, 12, 12], rtg: [-1.5, -3, -11] },                          // three terraces round the bend, seen from the inner bank
   { id: 'K3', z: -40, rel: [7, 12, 12], rtg: [-1.5, -3, -11] },
   { id: 'K4', z: -49, rel: [8, 12, 11], rtg: [-2, -3, -11] },
-  { id: 'D3', z: -55, eye: [2, 25, -36], tgt: [4.5, 7, -66], fov: 46 },             // Earlier experience: from above the Kingsley apex, the valley swings back left (resume-v2: aimed down and right of SCENE's [-3, 26, -40] -> [-1, 10.5, -78] so the head stays in the frame)
-  { id: 'D3b', z: -57, eye: [2, 24.8, -37], tgt: [4.5, 6.9, -67], fov: 46, anchor: 'D4b', at: 0.5 },
+  { id: 'D3', z: -55, eye: [15, 27, -32], tgt: [6, 8.7, -80], fov: 46 },              // Earlier experience: from the outer bank of the Kingsley apex, the head in the lower middle, the wells swinging back left ahead, far ranges and haze closing the top (S-3; the top edge stays 2.6 degrees above the horizon, under the sun's disc: no sun)
+  { id: 'D3b', z: -57, eye: [15, 26.8, -33], tgt: [6, 8.6, -81], fov: 46, anchor: 'D4b', at: 0.5 },
   { id: 'D4b', z: -61.5, rel: [2.2, 8.6, 14], rtg: [0, -2.6, -14] },
   { id: 'D4c', z: -69, rel: [-2.2, 8.6, 14], rtg: [0, -2.6, -14] },
   { id: 'D4d', z: -76.5, rel: [2.2, 8.6, 14], rtg: [0, -2.6, -14] },
@@ -64,7 +64,7 @@ const KEYS = [
   { id: 'D5c', z: -97, eye: [1.0, 19.5, -70], tgt: [1.5, 8.2, -96], fov: 46 },
   { id: 'D6', z: -104, eye: [0, 17.0, -92], tgt: [0, 6.0, -126] },                      // from the crest down into the projects valley (no sun from D4 to D10)
   { id: 'D7a', z: -112, rel: [7, 5.2, 6], rtg: [-1, -0.2, -8] },                      // low side views across the three bowls
-  { id: 'D7b', z: -121, rel: [-7, 5.2, 6], rtg: [1, -0.2, -8] },
+  { id: 'D7b', z: -121, rel: [-7, 7.0, 9], rtg: [2.5, -1.2, -10] },
   { id: 'D7c', z: -130, rel: [-6, 7.5, 10], rtg: [1, -1.5, -11] },   // resume-v2: from the inner bank (was rel [7, 5.2, 6], rtg [-1, -0.2, -8]): the papers neck ahead stays in view round the bend
   { id: 'D8', z: -138, eye: [-0.6, 14.2, -124], tgt: [0.6, 2.3, -164], at: 0.74 },    // the gate, as the Publications heading comes in
   { id: 'D9', z: -160, eye: [1.5, 15.5, -142], tgt: [0, 2.4, -169], fov: 44, at: 0.62 },   // the split: held from paper 1 ...
@@ -81,8 +81,12 @@ const KEYS = [
 ];
 const KEY_INDEX = Object.fromEntries(KEYS.map((k, i) => [k.id, i]));
 
+// Start-up split (S-6): window.__startup holds the ms of each step before ready (performance.now(), from navigation).
+const SU = { t0: performance.now() }, su = (k, t) => { SU[k] = Math.round(performance.now() - t); return performance.now(); };
+let suT = SU.t0;
 const grid = buildGrid();
 const traj = buildTrajectory(grid);
+suT = su('gridMs', suT);                                   // the land law sampled: physics and look heights, the trajectory
 const _h = [0, 0, 0];
 for (const k of KEYS) {                                    // resolve every key to world-space eye and target
   trajAt(traj, k.z, _h);
@@ -180,6 +184,18 @@ new ResizeObserver(relayout).observe(document.getElementById('main'));
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
 function hasWebGL2() { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } }
+// The loading cover (index.html .ld-cover, up under html.ld): once the scene is ready it fades (0.34 s; at once under
+// reduced motion), never gone sooner than 500 ms after the first paint, then leaves the layout. Resolves when it is gone.
+// (A failed start adds .no-webgl, which hides it at once in site.css.)
+function uncover() {
+  const root = document.documentElement;
+  if (!root.classList.contains('ld')) return Promise.resolve();
+  const pe = performance.getEntriesByType('paint'), fp = pe.find((e) => e.name === 'first-paint') || pe.find((e) => e.name === 'first-contentful-paint');
+  const fade = reduced ? 0 : 340, later = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+  return later((fp ? fp.startTime : 0) + 500 - fade - performance.now())
+    .then(() => { root.classList.add('ld-out'); return later(fade && fade + 20); })
+    .then(() => { root.classList.remove('ld', 'ld-out'); });
+}
 
 // CONTRACT: no WebGL (or ?nowebgl=1) -> the CSS stage stays; the page is still "ready".
 if (params.has('nowebgl') || !hasWebGL2()) {
@@ -206,13 +222,18 @@ async function start() {
   const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 2400);
 
   // --- static world (two steps with a frame between, so the first paint is never blocked for long) ---
+  suT = performance.now();
   const terrain = buildTerrain(grid, { step: Q.step, aoDirs: Q.aoDirs, fogDen: FOG, blend: !reduced });
+  suT = su('terrainMs', suT);                              // the ribbon mesh and its bakes
   await nextFrame();
+  suT = su('frameGapMs', suT);
   const sky = buildSky(FOG);
   if (TIER === 'lite') sky.mat.uniforms.uRad.value = 3.0 * Math.PI / 180;   // a smaller sun fits whole in the low phone windows
   const line3d = buildTrajectory3D(traj, FOG, { minPx: Q.tubeMin });
   scene.add(sky.mesh, buildBackdrop(FOG), terrain.mesh, line3d.mesh);
+  suT = su('skyMs', suT);
   scene.add(buildFarLand(terrain.mat, { spacing: TIER === 'lite' ? 8 : 5 }));   // the land runs on round the ribbon to the horizon
+  suT = su('farLandMs', suT);
 
   // pins: one per card with data-pin (u,z), plus six short coursework posts
   const pinCards = [...document.querySelectorAll('[data-pin]')];
@@ -395,7 +416,7 @@ async function start() {
     sky.mat.uniforms.uTime.value = t;
     sunLight.position.copy(sunV).multiplyScalar(50);
     line3d.mat.uniforms.uHeadZ.value = headZ;
-    line3d.mat.uniforms.uDrawZ.value = drawOn < 1 ? 60 - 240 * drawOn : -1e4;   // the draw-on runs as before; once done the whole line shows (it ends at z -214.7)
+    line3d.mat.uniforms.uDrawZ.value = 60 - 280 * drawOn;   // the draw-on reaches z -220, past the line's end (z -214.7): no jump at its end
     line3d.mat.uniforms.uAhead.value = 1 - 0.92 * sm01((-140 - headZ) / 6) * (1 - sm01((-172 - headZ) / 6));   // in the split frame the path ahead is only hinted
     line3d.mat.uniforms.uHot.value = 2.3 - 0.8 * sm01((-140 - headZ) / 6) * (1 - sm01((-172 - headZ) / 6));     // in the split the line behind the head is cyan, not a white core in the neck
     U.uSunK.value = 0.2 * (1 - 0.7 * sm01((-78 - headZ) / 6) * (1 - sm01((-98 - headZ) / 8)));               // Education: one indigo light, the rose sun at 30%
@@ -712,8 +733,11 @@ async function start() {
   // CONTRACT: ready only after the bakes, the pre-roll, the shader compile and one full frame.
   mol.group.visible = true; slab.setShow(1);              // every object is visible for the compile, so no shader builds on first scroll
   emb.update(0, 0, 0, true);                              // all emblems at vis 1 for the compile and the warm frame
+  suT = su('worldMs', suT);                                // pins, page, lines, sparks, molecules, objects, post set-up
   await renderer.compileAsync(scene, camera);
+  suT = su('compileMs', suT);                              // shader compile
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  suT = su('fontsMs', suT);
   scrollMap.measure(); rc.rebuild();
   sCur = scrollMap.sAt(scrollY);
   lastT = performance.now();
@@ -721,7 +745,13 @@ async function start() {
   // so no shader variant is built on the first scroll. Then the first real frame.
   warm = true; renderFrame(0); warm = false;
   renderFrame(0);
+  suT = su('firstFramesMs', suT);                          // the warm frame and the first real frame
   await nextFrame();
+  su('lastFrameMs', suT);
+  SU.readyAt = Math.round(performance.now()); delete SU.t0; window.__startup = SU;
+  performance.mark('scene-ready');                        // the scene's own ready moment (the cover then leaves; the flag follows)
+  const cv = document.querySelector('.ld-cover');
+  if (cv && getComputedStyle(cv).visibility === 'hidden') document.documentElement.classList.remove('ld');   // the 8 s fail-safe took the cover: keep the scene's own fade
   document.documentElement.classList.add('is-ready');
   readyAt = clock.t;
   startTypewriter(reduced);
@@ -743,6 +773,6 @@ async function start() {
     window.__emblemRecheck = runCheck;
     window.__emblemRects = () => emb.rects(camera, cssSize.w, cssSize.h);   // the scroll sweep (dev)
   }
-  window.__CONCEPT_READY = true;
-  if (!document.hidden) run();
+  if (!document.hidden) run();                            // the scene draws under the fading cover
+  uncover().then(() => { window.__CONCEPT_READY = true; });   // LOADER 9: the flag is set once the cover is gone
 }
