@@ -3,7 +3,7 @@
 // with one dark rim-lit body material, one Lines (edges) and one Glows (lights). Nothing is allocated per frame.
 import * as THREE from 'three';
 import { COL, Lines, Glows } from './scene.js';
-import { cx, EMITTERS } from './surface.mjs';
+import { cx, EMITTERS, PAPERS_EM } from './surface.mjs';
 import { createSim } from './sim.mjs';
 
 const sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
@@ -23,13 +23,14 @@ export const SHOW = {
 // automatic one, winScale) and the offset moves the emblem from its desktop place in that window only (FIXES D2).
 export const WINDOWS = {
   D1: [['orem', 0, { du: -0.8, h: 0.5 }]],
-  D2b: [['front', 0, { du: -2.4 }], ['back', 0, { du: 2.5, h: -1 }], 'data'],
-  D3: [['kingsley', 2.0, { du: -4, dz: 4 }]],
-  D4a: [['jobnimbus', 0, { du: 1, dz: 6, h: -1.5 }], ['familysearch', 2.3, { du: -0.5, dz: 2, h: -0.5 }]],
-  D4c: ['byura'],
+  D2b: [['front', 0, { du: -1.4 }], ['back', 0, { du: 3.3, h: -1 }], 'data'],   // resume-v2 scene: front du -2.4 -> -1.4, back du 2.5 -> 3.3
+  // resume-v2 scene build: windows KH, K2, K3, K4 draw the land only until the Kingsley objects exist (objects lane)
+  D4a: ['kingsley'],
+  D3: [['jobnimbus', 0, { du: -3 }]],
+  D4c: [['familysearch', 0, { du: -2 }], ['byura', 0, { du: 2 }]],
   D5b: [['cap', 0, { du: -2 }], ['screen', 1.15, { du: -2, dz: 3, h: 0.6 }]],
   D6: [['eeper', 1.8, { du: -1.8, h: 0.9 }]],
-  D7b: [['car', 0, { du: 1.5, h: 0.5 }], ['github', 2.8, { du: -1.5, h: -1.2 }]],
+  D7b: [['car', 0, { du: 0.6, h: 0.5 }], ['github', 2.8, { du: -1.5, h: -1.2 }]],   // resume-v2 scene: car du 1.5 -> 0.6
 };
 export const SHORT_WIN = 200;                           // a window under this CSS height (a phone on its side) is short (FIXES D3)
 // Capacities for all 13 emblems at once (the warm-up draws every one). EMBLEMS 3.3.
@@ -181,7 +182,7 @@ export const EMBLEMS = [
       out.lightK[4] = still ? 0.8 : 0.55 + 0.35 * Math.sin(2 * Math.PI * t / 1.8);
     } },
   // 6. JobNimbus: a magnifying glass over a bug (EMBLEMS 2.6)
-  { id: 'jobnimbus', card: 'D4b', face: 'D4b', at: { du: 3.4, dz: -0.5, h: 4.6 }, scale: 1.15,   // scale 1 -> 1.15 (fix round)
+  { id: 'jobnimbus', card: 'D4b', face: 'D4b', at: { du: 1.5, dz: -0.5, h: 4.6 }, scale: 1.15,   // scale 1 -> 1.15 (fix round); du 3.4 -> 1.5 (resume-v2 scene: the well frame swings with the bend)
     ball: [[-0.2, -0.25, 0, 0.3, 0.4, 0.2, 'pink', 0], [-0.2, 0.28, 0, 0.17, 0.17, 0.17, 'pink', 0]],
     line: [
       ...[0, -0.25, -0.5].flatMap((y) => [[-0.45, y, -0.75, y + 0.1], [-0.75, y + 0.1, -0.85, y - 0.1]].flatMap(([ax, ay, bx, by]) => [
@@ -210,7 +211,7 @@ export const EMBLEMS = [
   // 8. BYU research assistant: a scatter chart split by a dashed line (EMBLEMS 2.8)
   // Fix round: scale 1 -> 1.15, du -3.4 -> -2.8; axes +muted -> +cyan@0.6 and the panel outline muted -> violet (chalky);
   // the dashes are thin +amber rods (as lines they rendered cream); the line rocks 0.25 rad.
-  { id: 'byura', card: 'D4d', face: 'D4d', at: { du: -2.8, dz: -0.5, h: 3.4 }, scale: 1.15,
+  { id: 'byura', card: 'D4d', face: 'D4d', at: { du: -0.3, dz: -1.5, h: 3.4 }, scale: 1.15,   // du -2.8 -> -0.3, dz -0.5 -> -1.5 (resume-v2 scene)
     box: [[0, 0, -0.06, 2.1, 1.6, 0.04, 'violet', 'violet', 0]],
     rod: [[-0.9, -0.65, 0, 0.95, -0.65, 0, 0.025, '+cyan@0.6', 0], [-0.9, -0.65, 0, -0.9, 0.7, 0, 0.025, '+cyan@0.6', 0],
       ...Array.from({ length: 6 }, (_, k) => {          // the boundary as six dashes, each the first 60% of one sixth
@@ -392,7 +393,7 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
   // Anchor from the pin: x = pin.u + du + cx(z), z = pin.z + dz, y = the highest of 5 ground samples + h; then the facing yaw.
   function anchorOf(e, at, scale, o, eye = e.eye) {     // writes o.anchor, o.ground, o.yaw (o = the emblem, or a window place)
     const ax = e.pu + at.du + cx(e.pz + at.dz), az = e.pz + at.dz, half = (e.W * scale) / 2;
-    o.ground = [[0, 0], [half, 0], [-half, 0], [0, half], [0, -half]].map(([dx, dz]) => grid.height(ax + dx, az + dz));
+    o.ground = [[0, 0], [half, 0], [-half, 0], [0, half], [0, -half]].map(([dx, dz]) => grid.look(ax + dx, az + dz));
     o.anchor.set(ax, Math.max(...o.ground) + at.h, az);
     o.yaw = Math.atan2(eye[0] - o.anchor.x, eye[2] - o.anchor.z);
     return o;
@@ -655,7 +656,7 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
       let ei = 0;
       for (let i = 0; i < EMITTERS.length; i++) if (EMITTERS[i][1] >= headZ - 0.01) ei = i;
       if (clusters[ei]) return clusters[ei];
-      const sim = createSim(grid, { max: lite ? 60 : 140, trail: 2 }), S = sim.S, em = EMITTERS[ei], n = lite ? 5 : 7, tint = ei !== 0 && ei !== 4, P = [];
+      const sim = createSim(grid, { max: lite ? 60 : 140, trail: 2 }), S = sim.S, em = EMITTERS[ei], n = lite ? 5 : 7, tint = ei !== 0 && ei !== PAPERS_EM, P = [];
       sim.preroll(17, em, n, 4.2, tint);
       for (let k = 0; k < 24; k++) {
         if (k % 10 === 0) sim.launch(em[0], em[1], em[2], n, tint);
@@ -719,11 +720,11 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
         }
       }
       for (const e of E) if (visAt(e, 56) > 0) fail(`emblem ${e.id}: shows at the hero (head z 56)`);
-      if (ctx.molVisible) for (let z = -60; z >= -180; z -= 0.05) {   // no emblem while the molecules show
+      if (ctx.molVisible) for (let z = -96; z >= -216; z -= 0.05) {   // no emblem while the molecules show
         const on = E.filter((e) => visAt(e, z) > 0.01);
         if (on.length && ctx.molVisible(z)) { fail(`head z ${z.toFixed(2)}: ${on.map((e) => e.id).join(', ')} shown with the molecules`); break; }
       }
-      for (let z = 60; z >= -180; z -= 0.25) {
+      for (let z = 60; z >= -216; z -= 0.25) {
         const on = E.filter((e) => visAt(e, z) > 0.01);
         if (on.length > 2) { fail(`head z ${z}: ${on.length} emblems shown (${on.map((e) => e.id).join(', ')})`); break; }
       }

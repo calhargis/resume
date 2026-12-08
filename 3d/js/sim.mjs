@@ -9,7 +9,7 @@ export const WHITE = 0, CYAN = 1, PINK = 2;
 export function commitClass(x, z) {
   const u = x - cx(z);
   if (z < 40 && z > 20 && Math.abs(u) > 1.5) return u < 0 ? CYAN : PINK;
-  if (z < -124 && z > -146 && Math.abs(u) > 2.5) return u < 0 ? CYAN : PINK;
+  if (z < -160 && z > -182 && Math.abs(u) > 2.5) return u < 0 ? CYAN : PINK;
   return 0;
 }
 
@@ -101,7 +101,7 @@ export function createSim(grid, { max = 140, trail = 48, seed = 20211 } = {}) {
       if (!S.cls[i]) S.cls[i] = commitClass(tmp.x, tmp.z);
       const sp = Math.hypot(tmp.vx, tmp.vz);
       if (sp < 0.05) { S.rest[i] += STEP; if (S.rest[i] > 1) S.fade[i] = 0.999; } else S.rest[i] = 0;
-      if (tmp.x < -35 || tmp.x > 35 || tmp.z < -206 || tmp.z > 63) { S.alive[i] = 0; S.fade[i] = 0; continue; }
+      if (Math.abs(tmp.x - cx(tmp.z)) > 38 || tmp.z < -242 || tmp.z > 63) { S.alive[i] = 0; S.fade[i] = 0; continue; }
       S.tacc[i] += STEP;
       if (S.tacc[i] >= TRAIL_DT) {
         S.tacc[i] -= TRAIL_DT;
