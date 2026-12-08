@@ -170,8 +170,8 @@ export function buildEmblems({ grid, keys, keyIndex, lite = false, reduced = fal
     ent.sw = sw; ent.swH = hCss; ent.swW = wCss;
     return sw;
   }
-  // A short window shows only the first of its list (FIXES D3: the others collide with it there).
-  const winCount = (L, hCss) => (hCss < SHORT_WIN ? Math.min(1, L.length) : L.length);
+  // Every window shows its whole list, a short one too (round D; no list holds more than two worlds). SHORT_WIN sets only the short scale and margins.
+  const winCount = (L, hCss) => L.length;
   function updateWin(key, t, dt, hCss, wCss = innerWidth, travel = 0.5) {
     ease(t, dt);
     hCss = Math.round(hCss); wCss = Math.round(wCss);

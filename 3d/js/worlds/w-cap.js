@@ -1,7 +1,7 @@
 // BYU degree (OBJECTS 3.12): the caps fly. A large mortarboard over a lamp-lit campus quad with a clock tower; six caps fly up.
 export const ID = 'cap', CARD = 'D5b';
-export const PLACE = { at: { du: -2.2, dz: 7, h: 1.8 }, scale: 1.65, tilt: 0.12, bob: 0.05, sway: 0.06, win: { D5b: [1.15, { du: -2.5, dz: -4, h: -0.05 }] } };
-export const BBOX = [[-1.3, -0.55, -1.3, 1.3, 0.2, 1.3], [-1.55, 0.2, -1.5, 1.55, 1.75, 1.45]];
+export const PLACE = { at: { du: -2.2, dz: 7, h: 1.6994 }, scale: 1.65, tilt: 0.12, bob: 0.05, sway: 0.06, win: { D5b: [1.15, { du: -2.5, dz: -4, h: 0.15 }] } };
+export const BBOX = [[-1.3, -0.61, -1.3, 1.3, 0.2, 1.3], [-1.66, 0.2, -1.5, 1.55, 1.77, 1.5]];
 export function make({ THREE, Builder, M, BOX, island, lin, sm, PAL }, { lite }) {
   const T = THREE, b = new Builder(), e = new Builder(false), mb = new Builder(), { amber, violet } = PAL, Q = Math.PI / 4;
   island(b, { shape: 'square', R: 1.3, depth: 0.5, seed: 12, topCol: lin('#2c2468') });
