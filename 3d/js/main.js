@@ -1,9 +1,9 @@
 // Boot, tiers, renderer, the scroll map and the frame loop.
 // One place maps scroll to scene state: poseAt(s) (pure), fed by scrollMap.sAt(scrollY).
 import * as THREE from 'three';
-import { buildGrid, buildTrajectory, trajAt, cx, mulberry32, EMITTERS, COURSE, POOLS, TRAJ_Z0 } from './surface.mjs';
+import { buildGrid, buildTrajectory, trajAt, cx, mulberry32, EMITTERS, PAPERS_EM, COURSE, POOLS, TRAJ_Z0 } from './surface.mjs';
 import { createSim, tracePath, jitter, CYAN, PINK } from './sim.mjs';
-import { COL, SUN_U, EDGE_U, sunDir, buildTerrain, buildSky, buildBackdrop, buildTrajectory3D, Lines, Glows, buildPins, buildSlab } from './scene.js';
+import { COL, SUN_U, sunDir, buildTerrain, buildSky, buildBackdrop, buildTrajectory3D, Lines, Glows, buildPins, buildSlab, buildFarLand } from './scene.js';
 import { buildMolecule } from './molecule.js';
 import { buildEmblems, WIN_OVERSCAN, NARROW_ASPECT } from './emblems.js';
 import { startTypewriter, initNav, initActiveCards, initRC } from './ui.js';
@@ -42,47 +42,56 @@ export const clock = { t: params.has('t') ? parseFloat(params.get('t')) || 0 : 0
 // at: where in the viewport (fraction of its height) the key's anchor sits when the key is reached (default 0.35).
 const KEYS = [
   { id: 'D0', z: 56, eye: [0.5, 29.0, 63], tgt: [1.5, 19.0, 16], fov: 42 },
-  // D1 to D3: the whole sun stays in the frame (top edge at least 2 degrees above it); D4: no sun at all
+  // D1 to KHb: the whole sun stays in the frame (top edge at least 2 degrees above it); D4a to D10f: no sun at all
   { id: 'D1', z: 20, eye: [-5, 25.0, 40], tgt: [1, 18.1, 6], fov: 46 },
   { id: 'D1b', z: 16, eye: [-5, 24.6, 38], tgt: [1, 17.9, 4], fov: 46 },
   { id: 'D2a', z: 10, eye: [5, 22.5, 24], tgt: [2.5, 16.3, -4], fov: 46 },
   { id: 'D2b', z: 4, eye: [5, 22.5, 22], tgt: [3.2, 16.3, -6], fov: 46 },
   { id: 'D2c', z: -3, eye: [4, 22.3, 19], tgt: [3.2, 16.1, -9], fov: 46 },
-  { id: 'D3', z: -10, eye: [-3.35, 17.6, 7], tgt: [5.15, 14.0, -30] },               // low, down the valley, the sun in the saddle gap
-  { id: 'D3b', z: -13, eye: [-3.3, 17.4, 6.2], tgt: [5.1, 13.9, -30], anchor: 'D4a', at: 0.5 },   // held until the first card is well in view
-  { id: 'D4a', z: -18, rel: [-2.2, 8.6, 14], rtg: [0, -2.6, -14] },
-  { id: 'D4b', z: -25.5, rel: [2.2, 8.6, 14], rtg: [0, -2.6, -14] },
-  { id: 'D4c', z: -33, rel: [-2.2, 8.6, 14], rtg: [0, -2.6, -14] },
-  { id: 'D4d', z: -40.5, rel: [2.2, 8.6, 14], rtg: [0, -2.6, -14] },
-  { id: 'D5', z: -50, eye: [-1, 20.0, -30], tgt: [-1, 8.2, -56.5], fov: 46 },          // across the bowl and its six posts to the far rim (pitch 24 degrees)
-  { id: 'D5b', z: -57, eye: [-1, 20.0, -32], tgt: [-1, 8.2, -57.5], fov: 46 },
-  { id: 'D5c', z: -61, eye: [1.0, 19.5, -34], tgt: [1.5, 8.2, -60], fov: 46 },
-  { id: 'D6', z: -68, eye: [0, 17.0, -56], tgt: [0, 6.0, -90] },                      // from the crest down into the projects valley (no sun from D4 to D10)
-  { id: 'D7a', z: -76, rel: [7, 5.2, 6], rtg: [-1, -0.2, -8] },                      // low side views across the three bowls
-  { id: 'D7b', z: -85, rel: [-7, 5.2, 6], rtg: [1, -0.2, -8] },
-  { id: 'D7c', z: -94, rel: [7, 5.2, 6], rtg: [-1, -0.2, -8] },
-  { id: 'D8', z: -102, eye: [-0.6, 14.2, -88], tgt: [0.6, 2.3, -128], at: 0.74 },    // the gate, as the Publications heading comes in
-  { id: 'D9', z: -124, eye: [1.5, 15.5, -106], tgt: [0, 2.4, -133], fov: 44, at: 0.62 },   // the split: held from paper 1 ...
-  { id: 'D9b', z: -132, eye: [1.2, 15.4, -106.5], tgt: [0, 2.4, -133], fov: 44 },         // ... to the end of paper 2
-  { id: 'D10', z: -146, eye: [-1.1, 23.0, -124.2], tgt: [-1.1, 1.15, -146.9], fov: 54 },
-  { id: 'D10a', z: -148.5, eye: [-1.1, 23.0, -126.7], tgt: [-1.1, 1.15, -149.4], fov: 54 },
-  { id: 'D10b', z: -151, eye: [-1.1, 23.0, -129.2], tgt: [-1.1, 1.15, -151.9], fov: 54 },
-  { id: 'D10c', z: -154, eye: [-1.1, 23.0, -132.2], tgt: [-1.1, 1.15, -154.9], fov: 54 },
-  { id: 'D10d', z: -157, eye: [-1.1, 23.0, -135.2], tgt: [-1.1, 1.15, -157.9], fov: 54 },
-  { id: 'D10e', z: -160, eye: [-1.1, 23.0, -138.2], tgt: [-1.1, 1.15, -160.9], fov: 54 },
-  { id: 'D10f', z: -162, eye: [-1.1, 23.0, -140.2], tgt: [-1.1, 1.15, -162.9], fov: 54 },
-  { id: 'D11', z: -172, eye: [-3.1, 3.4, -159.4], tgt: [0, 2.0, -179], fov: 40 },
-  { id: 'D12', z: -178.5, eye: [-2.35, 2.6, -164.2], tgt: [0, 2.0, -179], fov: 40 },
+  { id: 'KH', z: -10, eye: [-4, 21.5, 8], tgt: [-1, 13.5, -34], fov: 44 },              // Kingsley heading: low, down the valley as it bends right into the Kingsley reach (S-4: aimed 4 left of SCENE's tgt u 3, so the sun clears the rail's 140 px fade)
+  { id: 'KHb', z: -13, eye: [-4, 21.3, 7], tgt: [-1, 13.4, -35], fov: 44, anchor: 'D4a', at: 0.5 },
+  { id: 'D4a', z: -20, rel: [-6, 9.6, 15], rtg: [1, -2.6, -12] },                        // Kingsley primary: the broad landing, the terraces climbing the bend behind it
+  { id: 'K2', z: -31, rel: [6, 12, 12], rtg: [-1.5, -3, -11] },                          // three terraces round the bend, seen from the inner bank
+  { id: 'K3', z: -40, rel: [7, 12, 12], rtg: [-1.5, -3, -11] },
+  { id: 'K4', z: -49, rel: [8, 12, 11], rtg: [-2, -3, -11] },
+  { id: 'D3', z: -55, eye: [15, 27, -32], tgt: [6, 8.7, -80], fov: 46 },              // Earlier experience: from the outer bank of the Kingsley apex, the head in the lower middle, the wells swinging back left ahead, far ranges and haze closing the top (S-3; the top edge stays 2.6 degrees above the horizon, under the sun's disc: no sun)
+  { id: 'D3b', z: -57, eye: [15, 26.8, -33], tgt: [6, 8.6, -81], fov: 46, anchor: 'D4b', at: 0.5 },
+  { id: 'D4b', z: -61.5, rel: [2.2, 8.6, 14], rtg: [0, -2.6, -14] },
+  { id: 'D4c', z: -69, rel: [-2.2, 8.6, 14], rtg: [0, -2.6, -14] },
+  { id: 'D4d', z: -76.5, rel: [2.2, 8.6, 14], rtg: [0, -2.6, -14] },
+  { id: 'D5', z: -86, eye: [-1, 20.0, -66], tgt: [-1, 8.2, -92.5], fov: 46 },          // across the bowl and its six posts to the far rim (pitch 24 degrees)
+  { id: 'D5b', z: -93, eye: [-1, 20.0, -68], tgt: [-1, 8.2, -93.5], fov: 46 },
+  { id: 'D5c', z: -97, eye: [1.0, 19.5, -70], tgt: [1.5, 8.2, -96], fov: 46 },
+  { id: 'D6', z: -104, eye: [0, 17.0, -92], tgt: [0, 6.0, -126] },                      // from the crest down into the projects valley (no sun from D4 to D10)
+  { id: 'D7a', z: -112, rel: [7, 5.2, 6], rtg: [-1, -0.2, -8] },                      // low side views across the three bowls
+  { id: 'D7b', z: -121, rel: [-7, 7.0, 9], rtg: [2.5, -1.2, -10] },
+  { id: 'D7c', z: -130, rel: [-6, 7.5, 10], rtg: [1, -1.5, -11] },   // resume-v2: from the inner bank (was rel [7, 5.2, 6], rtg [-1, -0.2, -8]): the papers neck ahead stays in view round the bend
+  { id: 'D8', z: -138, eye: [-0.6, 14.2, -124], tgt: [0.6, 2.3, -164], at: 0.74 },    // the gate, as the Publications heading comes in
+  { id: 'D9', z: -160, eye: [1.5, 15.5, -142], tgt: [0, 2.4, -169], fov: 44, at: 0.62 },   // the split: held from paper 1 ...
+  { id: 'D9b', z: -168, eye: [1.2, 15.4, -142.5], tgt: [0, 2.4, -169], fov: 44 },         // ... to the end of paper 2
+  { id: 'D10', z: -182, eye: [-1.1, 23.0, -160.2], tgt: [-1.1, 1.15, -182.9], fov: 54 },
+  { id: 'D10a', z: -184.5, eye: [-1.1, 23.0, -162.7], tgt: [-1.1, 1.15, -185.4], fov: 54 },
+  { id: 'D10b', z: -187, eye: [-1.1, 23.0, -165.2], tgt: [-1.1, 1.15, -187.9], fov: 54 },
+  { id: 'D10c', z: -190, eye: [-1.1, 23.0, -168.2], tgt: [-1.1, 1.15, -190.9], fov: 54 },
+  { id: 'D10d', z: -193, eye: [-1.1, 23.0, -171.2], tgt: [-1.1, 1.15, -193.9], fov: 54 },
+  { id: 'D10e', z: -196, eye: [-1.1, 23.0, -174.2], tgt: [-1.1, 1.15, -196.9], fov: 54 },
+  { id: 'D10f', z: -198, eye: [-1.1, 23.0, -176.2], tgt: [-1.1, 1.15, -198.9], fov: 54 },
+  { id: 'D11', z: -208, eye: [-3.1, 3.4, -195.4], tgt: [0, 2.0, -215], fov: 40 },
+  { id: 'D12', z: -214.5, eye: [-2.35, 2.6, -200.2], tgt: [0, 2.0, -215], fov: 40 },
 ];
 const KEY_INDEX = Object.fromEntries(KEYS.map((k, i) => [k.id, i]));
 
+// Start-up split (S-6): window.__startup holds the ms of each step before ready (performance.now(), from navigation).
+const SU = { t0: performance.now() }, su = (k, t) => { SU[k] = Math.round(performance.now() - t); return performance.now(); };
+let suT = SU.t0;
 const grid = buildGrid();
 const traj = buildTrajectory(grid);
+suT = su('gridMs', suT);                                   // the land law sampled: physics and look heights, the trajectory
 const _h = [0, 0, 0];
 for (const k of KEYS) {                                    // resolve every key to world-space eye and target
   trajAt(traj, k.z, _h);
   k.E = k.rel ? [cx(_h[2] + k.rel[2]) + k.rel[0], _h[1] + k.rel[1], _h[2] + k.rel[2]] : [k.eye[0] + cx(k.eye[2]), k.eye[1], k.eye[2]];
-  k.T = k.rtg ? [_h[0] + k.rtg[0], _h[1] + k.rtg[1], _h[2] + k.rtg[2]] : [k.tgt[0] + cx(k.tgt[2]), k.tgt[1], k.tgt[2]];
+  k.T = k.rtg ? [_h[0] + k.rtg[0] + cx(_h[2] + k.rtg[2]) - cx(_h[2]), _h[1] + k.rtg[1], _h[2] + k.rtg[2]] : [k.tgt[0] + cx(k.tgt[2]), k.tgt[1], k.tgt[2]];
   k.fov = k.fov || 42;
 }
 const crom = (a, b, c, d, t) => 0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
@@ -96,7 +105,7 @@ function poseAt(s, out) {
     out.eye[c] = crom(k0.E[c], k1.E[c], k2.E[c], k3.E[c], t);
     out.tgt[c] = crom(k0.T[c], k1.T[c], k2.T[c], k3.T[c], t);
   }
-  out.eye[1] = Math.max(out.eye[1], grid.height(out.eye[0], out.eye[2]) + 1.3);   // never inside the ground
+  out.eye[1] = Math.max(out.eye[1], grid.look(out.eye[0], out.eye[2]) + 1.3);   // never inside the ground
   out.fov = k1.fov + (k2.fov - k1.fov) * t;
   out.headZ = k1.z + (k2.z - k1.z) * t;
   out.s = s;
@@ -108,15 +117,15 @@ const newPose = () => ({ eye: [0, 0, 0], tgt: [0, 0, 0], fov: 42, headZ: 56, s: 
 const LOOK = [
   [58, '#1E0C42', '#3A1552', '#2A1A6E', '#5A3A9A'],
   [0, '#1E0C42', '#3A1552', '#2A1A6E', '#5A3A9A'],     // Experience: violet
-  [-46, '#141A52', '#1A2C78', '#1C3A96', '#3E62C8'],   // Education: indigo
-  [-62, '#141A52', '#1A2C78', '#1C3A96', '#3E62C8'],
-  [-74, '#2A0C40', '#5C1650', '#4C1670', '#A23A92'],   // Projects: magenta
-  [-96, '#2A0C40', '#5C1650', '#4C1670', '#A23A92'],
-  [-108, '#1E0C42', '#3A1552', '#2A1A6E', '#5A3A9A'],  // Publications: the hero's violet again
-  [-140, '#1E0C42', '#3A1552', '#2A1A6E', '#5A3A9A'],
-  [-150, '#17124E', '#2A1C6A', '#28248C', '#4A4EB4'],  // Skills: blue violet
-  [-164, '#17124E', '#2A1C6A', '#28248C', '#4A4EB4'],
-  [-174, '#280C3C', '#4C1650', '#3A1A6E', '#7E3A8C'],  // the end: dusk
+  [-82, '#141A52', '#1A2C78', '#1C3A96', '#3E62C8'],   // Education: indigo
+  [-98, '#141A52', '#1A2C78', '#1C3A96', '#3E62C8'],
+  [-110, '#2A0C40', '#5C1650', '#4C1670', '#A23A92'],   // Projects: magenta
+  [-132, '#2A0C40', '#5C1650', '#4C1670', '#A23A92'],
+  [-144, '#1E0C42', '#3A1552', '#2A1A6E', '#5A3A9A'],  // Publications: the hero's violet again
+  [-176, '#1E0C42', '#3A1552', '#2A1A6E', '#5A3A9A'],
+  [-186, '#17124E', '#2A1C6A', '#28248C', '#4A4EB4'],  // Skills: blue violet
+  [-200, '#17124E', '#2A1C6A', '#28248C', '#4A4EB4'],
+  [-210, '#280C3C', '#4C1650', '#3A1A6E', '#7E3A8C'],  // the end: dusk
 ].map((r) => [r[0], ...r.slice(1).map((h) => new THREE.Color(h))]);
 function sectionLook(z, fog, c2, fill, sheen) {
   let i = 0;
@@ -175,6 +184,18 @@ new ResizeObserver(relayout).observe(document.getElementById('main'));
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
 function hasWebGL2() { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } }
+// The loading cover (index.html .ld-cover, up under html.ld): once the scene is ready it fades (0.34 s; at once under
+// reduced motion), never gone sooner than 500 ms after the first paint, then leaves the layout. Resolves when it is gone.
+// (A failed start adds .no-webgl, which hides it at once in site.css.)
+function uncover() {
+  const root = document.documentElement;
+  if (!root.classList.contains('ld')) return Promise.resolve();
+  const pe = performance.getEntriesByType('paint'), fp = pe.find((e) => e.name === 'first-paint') || pe.find((e) => e.name === 'first-contentful-paint');
+  const fade = reduced ? 0 : 340, later = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+  return later((fp ? fp.startTime : 0) + 500 - fade - performance.now())
+    .then(() => { root.classList.add('ld-out'); return later(fade && fade + 20); })
+    .then(() => { root.classList.remove('ld', 'ld-out'); });
+}
 
 // CONTRACT: no WebGL (or ?nowebgl=1) -> the CSS stage stays; the page is still "ready".
 if (params.has('nowebgl') || !hasWebGL2()) {
@@ -199,15 +220,20 @@ async function start() {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 2400);
-  const rnd = mulberry32(90210);
 
   // --- static world (two steps with a frame between, so the first paint is never blocked for long) ---
+  suT = performance.now();
   const terrain = buildTerrain(grid, { step: Q.step, aoDirs: Q.aoDirs, fogDen: FOG, blend: !reduced });
+  suT = su('terrainMs', suT);                              // the ribbon mesh and its bakes
   await nextFrame();
+  suT = su('frameGapMs', suT);
   const sky = buildSky(FOG);
   if (TIER === 'lite') sky.mat.uniforms.uRad.value = 3.0 * Math.PI / 180;   // a smaller sun fits whole in the low phone windows
   const line3d = buildTrajectory3D(traj, FOG, { minPx: Q.tubeMin });
-  scene.add(sky.mesh, buildBackdrop(FOG, rnd), terrain.mesh, line3d.mesh);
+  scene.add(sky.mesh, buildBackdrop(FOG), terrain.mesh, line3d.mesh);
+  suT = su('skyMs', suT);
+  scene.add(buildFarLand(terrain.mat, { spacing: TIER === 'lite' ? 8 : 5 }));   // the land runs on round the ribbon to the horizon
+  suT = su('farLandMs', suT);
 
   // pins: one per card with data-pin (u,z), plus six short coursework posts
   const pinCards = [...document.querySelectorAll('[data-pin]')];
@@ -236,7 +262,7 @@ async function start() {
       }
     };
     for (let i = 0; i < (lite ? 40 : 24); i++) addPath(EMITTERS[0], 9, 48, lite ? 0.3 : 0.22);   // lite: no bloom, so the fan of ghost paths carries the split
-    for (let i = 0; i < Q.paths; i++) addPath(EMITTERS[4], 15, Q.pathSegs, lite ? 0.15 : 0.12);
+    for (let i = 0; i < Q.paths; i++) addPath(EMITTERS[PAPERS_EM], 15, Q.pathSegs, lite ? 0.15 : 0.12);
     statics.commit();
   }
   scene.add(statics.mesh);
@@ -334,7 +360,7 @@ async function start() {
   resize();
 
   // Emitters with no fork ahead: their sparks carry the colour of the side they start on.
-  const tinted = (e) => e !== 0 && e !== 4;
+  const tinted = (e) => e !== 0 && e !== PAPERS_EM;
   // Reduced motion shows no live sparks: each emitter gets 60 seeded whole paths, with a dot where each one ends.
   const calm = reduced ? { lines: new Lines(80 * 48, { width: 1.3, solid: 0.7 }), ends: [], rnd: null, buf: new Float32Array(49 * 3), tmp: { x: 0, z: 0, vx: 0, vz: 0 } } : null;
   if (calm) scene.add(calm.lines.mesh);
@@ -378,26 +404,25 @@ async function start() {
   // Scene state that depends on the head position and time (not on the camera).
   function applyState(headZ, q, t, dt) {
     trajAt(traj, headZ, _h); headV.set(_h[0], _h[1], _h[2]);
-    const k = Math.min(1, Math.max(0, (TRAJ_Z0 - headZ) / (TRAJ_Z0 + 176)));
+    const k = Math.min(1, Math.max(0, (TRAJ_Z0 - headZ) / (TRAJ_Z0 + 212)));
     const elev = (4 + 7 * k * k * (3 - 2 * k)) * Math.PI / 180;
     sunDir(elev, sunV);
     SUN_U.value.copy(sunV); U.uSunTan.value = Math.tan(elev);
     U.uHead.value.copy(headV);
-    U.uRing.value = Math.min(1, Math.max(0, (-104 - headZ) / 8)) * Math.min(1, Math.max(0, (headZ + 150) / 6));
+    U.uRing.value = Math.min(1, Math.max(0, (-140 - headZ) / 8)) * Math.min(1, Math.max(0, (headZ + 186) / 6));
     sectionLook(headZ, COL.fog, U.c2.value, U.uFill.value, U.uSheen.value);     // COL.fog is the one colour object behind every fog uniform
-    const show = warm ? 1 : sm01((-148 - headZ) / 5);                       // the page rises once the Skills flight is under way (it would be cut by the top bar earlier)
+    const show = warm ? 1 : sm01((-184 - headZ) / 5);                       // the page rises once the Skills flight is under way (it would be cut by the top bar earlier)
     slab.setShow(show); U.uSlab.value.z = show;
     sky.mat.uniforms.uTime.value = t;
     sunLight.position.copy(sunV).multiplyScalar(50);
     line3d.mat.uniforms.uHeadZ.value = headZ;
-    line3d.mat.uniforms.uDrawZ.value = 60 - 240 * drawOn;
-    line3d.mat.uniforms.uAhead.value = 1 - 0.92 * sm01((-104 - headZ) / 6) * (1 - sm01((-136 - headZ) / 6));   // in the split frame the path ahead is only hinted
-    EDGE_U.value = sm01((-98 - headZ) / 12) * (1 - sm01((-163 - headZ) / 6));   // split to the end of Skills: the land melts into mist (scene.js, EDGE_U)
-    line3d.mat.uniforms.uHot.value = 2.3 - 0.8 * sm01((-104 - headZ) / 6) * (1 - sm01((-136 - headZ) / 6));     // in the split the line behind the head is cyan, not a white core in the neck
-    U.uSunK.value = 0.2 * (1 - 0.7 * sm01((-42 - headZ) / 6) * (1 - sm01((-62 - headZ) / 8)));               // Education: one indigo light, the rose sun at 30%
+    line3d.mat.uniforms.uDrawZ.value = 60 - 280 * drawOn;   // the draw-on reaches z -220, past the line's end (z -214.7): no jump at its end
+    line3d.mat.uniforms.uAhead.value = 1 - 0.92 * sm01((-140 - headZ) / 6) * (1 - sm01((-172 - headZ) / 6));   // in the split frame the path ahead is only hinted
+    line3d.mat.uniforms.uHot.value = 2.3 - 0.8 * sm01((-140 - headZ) / 6) * (1 - sm01((-172 - headZ) / 6));     // in the split the line behind the head is cyan, not a white core in the neck
+    U.uSunK.value = 0.2 * (1 - 0.7 * sm01((-78 - headZ) / 6) * (1 - sm01((-98 - headZ) / 8)));               // Education: one indigo light, the rose sun at 30%
     statics.mat.uniforms.uRevealZ.value = headZ - 34;
     if (grainPass) grainPass.uniforms.uTime.value = clock.frozen ? 0 : (t % 10);
-    mol.update(q, t, warm ? -120 : headZ);
+    mol.update(q, t, warm ? -156 : headZ);
     if (warm || !isStacked()) emb.update(headZ, t, dt, warm);              // stacked layout: each window writes its own list (updateWin)
     // pool highlight eases in
     const P = U.uPool.value;
@@ -429,7 +454,7 @@ async function start() {
       const cls = calm.ends[i + 3];
       glows.add(calm.ends[i], calm.ends[i + 1] + 0.05, calm.ends[i + 2], cls ? 0.15 : 0.09, classCol[cls], cls ? 0.8 : 0.4, cls ? 0.35 : 0.25);
     }
-    glows.add(headV.x, headV.y + 0.06, headV.z, 0.5, COL.cyan, 1.5 - 0.55 * sm01((-170 - headV.z) / 6), 1.0);   // at the page's foot the head is a cyan point, not a white orb
+    glows.add(headV.x, headV.y + 0.06, headV.z, 0.5, COL.cyan, 1.5 - 0.55 * sm01((-206 - headV.z) / 6), 1.0);   // at the page's foot the head is a cyan point, not a white orb
     const pk = reduced ? 1 : poolK;
     dots.reset();
     for (const d of poolDots) {
@@ -441,7 +466,7 @@ async function start() {
       const gx = grid.gradX(ptr.x, ptr.z), gz = grid.gradZ(ptr.x, ptr.z), gl = Math.hypot(gx, gz) + 1e-5;
       const tx = ptr.x - gx / gl * 0.9, tz = ptr.z - gz / gl * 0.9;
       glows.add(ptr.x, ptr.y + 0.08, ptr.z, 0.34, COL.amber, 1.5, 0.9);
-      trails.seg(ptr.x, ptr.y + 0.08, ptr.z, tx, grid.height(tx, tz) + 0.08, tz, COL.amber, 0.9);
+      trails.seg(ptr.x, ptr.y + 0.08, ptr.z, tx, grid.look(tx, tz) + 0.08, tz, COL.amber, 0.9);
     }
     if (ptr.down && ptr.drag) for (let k = 1; k <= 40; k++) glows.add(predict[k * 3], predict[k * 3 + 1] + 0.05, predict[k * 3 + 2], 0.11, COL.amber, 1.3 * (1 - k / 60), 0.3);
     trails.commit(); glows.commit();
@@ -634,13 +659,13 @@ async function start() {
     let t0 = 0, t1 = 0, found = false;
     for (let t = 1; t < 260; t += 0.6) {
       const x = ray.o.x + ray.d.x * t, y = ray.o.y + ray.d.y * t, z = ray.o.z + ray.d.z * t;
-      if (x < -35 || x > 35 || z > 63 || z < -206) { if (y < -3) break; continue; }
-      if (y <= grid.height(x, z)) { t0 = t - 0.6; t1 = t; found = true; break; }
+      if (Math.abs(x - cx(z)) > 38 || z > 63 || z < -242) { if (y < -3) break; continue; }
+      if (y <= grid.look(x, z)) { t0 = t - 0.6; t1 = t; found = true; break; }
     }
     if (!found) return false;
-    for (let i = 0; i < 8; i++) { const m = (t0 + t1) / 2; if (ray.o.y + ray.d.y * m <= grid.height(ray.o.x + ray.d.x * m, ray.o.z + ray.d.z * m)) t1 = m; else t0 = m; }
-    out.set(ray.o.x + ray.d.x * t1, 0, ray.o.z + ray.d.z * t1); out.y = grid.height(out.x, out.z);
-    return true;
+    for (let i = 0; i < 8; i++) { const m = (t0 + t1) / 2; if (ray.o.y + ray.d.y * m <= grid.look(ray.o.x + ray.d.x * m, ray.o.z + ray.d.z * m)) t1 = m; else t0 = m; }
+    out.set(ray.o.x + ray.d.x * t1, 0, ray.o.z + ray.d.z * t1); out.y = grid.look(out.x, out.z);
+    return Math.abs(out.x - cx(out.z)) <= 20;   // past |u| 20 the sparks' land (grid.height) drops under the land that is seen
   }
   const ptr = { on: false, x: 0, z: 0, y: 0, down: false, sx: 0, sy: 0, x0: 0, z0: 0, vx: 0, vz: 0, drag: false, px: 0, py: 0, kx: 0, ky: 0 };
   const predict = new Float32Array(41 * 3);
@@ -708,8 +733,11 @@ async function start() {
   // CONTRACT: ready only after the bakes, the pre-roll, the shader compile and one full frame.
   mol.group.visible = true; slab.setShow(1);              // every object is visible for the compile, so no shader builds on first scroll
   emb.update(0, 0, 0, true);                              // all emblems at vis 1 for the compile and the warm frame
+  suT = su('worldMs', suT);                                // pins, page, lines, sparks, molecules, objects, post set-up
   await renderer.compileAsync(scene, camera);
+  suT = su('compileMs', suT);                              // shader compile
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  suT = su('fontsMs', suT);
   scrollMap.measure(); rc.rebuild();
   sCur = scrollMap.sAt(scrollY);
   lastT = performance.now();
@@ -717,7 +745,13 @@ async function start() {
   // so no shader variant is built on the first scroll. Then the first real frame.
   warm = true; renderFrame(0); warm = false;
   renderFrame(0);
+  suT = su('firstFramesMs', suT);                          // the warm frame and the first real frame
   await nextFrame();
+  su('lastFrameMs', suT);
+  SU.readyAt = Math.round(performance.now()); delete SU.t0; window.__startup = SU;
+  performance.mark('scene-ready');                        // the scene's own ready moment (the cover then leaves; the flag follows)
+  const cv = document.querySelector('.ld-cover');
+  if (cv && getComputedStyle(cv).visibility === 'hidden') document.documentElement.classList.remove('ld');   // the 8 s fail-safe took the cover: keep the scene's own fade
   document.documentElement.classList.add('is-ready');
   readyAt = clock.t;
   startTypewriter(reduced);
@@ -739,6 +773,6 @@ async function start() {
     window.__emblemRecheck = runCheck;
     window.__emblemRects = () => emb.rects(camera, cssSize.w, cssSize.h);   // the scroll sweep (dev)
   }
-  window.__CONCEPT_READY = true;
-  if (!document.hidden) run();
+  if (!document.hidden) run();                            // the scene draws under the fading cover
+  uncover().then(() => { window.__CONCEPT_READY = true; });   // LOADER 9: the flag is set once the cover is gone
 }

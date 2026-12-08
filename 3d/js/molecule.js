@@ -7,8 +7,8 @@ import { cx } from './surface.mjs';
 const sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 const SIDE = 2.4, CH = 1.73;
 const V = () => new THREE.Vector3();
-// World placement: one copy above each well of the papers fork (the wells lie at u = -7 and u = +7, z = -134).
-const WELL_Z = -133, WELL_U = 5.3, HOVER_Y = 9.2, SCALE = 0.9;
+// World placement: one copy above each well of the papers fork (the wells lie at u = -7 and u = +7, z = -170).
+const WELL_Z = -169, WELL_U = 5.3, HOVER_Y = 9.2, SCALE = 0.9;
 
 // Atom positions for one copy at progress q. out: [C1, C2, C3, H1, H2a, H2b, H3a, H3b] (Vector3).
 function poseAtoms(q, con, out) {
@@ -79,9 +79,9 @@ export function buildMolecule() {
     m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, col);
   }
   const amber = COL.amber;
-  // Visible while the head is in the publications stretch (z -99 .. -141).
+  // Visible while the head is in the publications stretch (z -135 .. -177).
   function update(q, t, headZ) {
-    const vis = sm((-99 - headZ) / 5) * (1 - sm((-135 - headZ) / 6));
+    const vis = sm((-135 - headZ) / 5) * (1 - sm((-171 - headZ) / 6));
     group.visible = vis > 0.01;
     if (!group.visible) return;
     for (const c of copies) {
@@ -121,8 +121,8 @@ export function buildMolecule() {
   function closeUp(pose) {
     pose.eye[0] = x0; pose.eye[1] = HOVER_Y + 5.4; pose.eye[2] = WELL_Z + 22;      // looks down 14 degrees: the sun stays out of the frame
     pose.tgt[0] = x0; pose.tgt[1] = HOVER_Y; pose.tgt[2] = WELL_Z;
-    pose.fov = 40; pose.headZ = -120;
+    pose.fov = 40; pose.headZ = -156;
   }
-  update(0, 0, -120);
+  update(0, 0, -156);
   return { group, update, setRes, closeUp };
 }
