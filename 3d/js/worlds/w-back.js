@@ -4,7 +4,7 @@
 // and drop toward the light pool. Clock: the gear keeps a very slow turn.
 export const ID = 'back', CARD = 'D2b';
 export const PLACE = { at: { du: 0.8, dz: -1.5, h: 1.9 }, scale: 1.15, tilt: 0.14, bob: 0.05, sway: 0.05, win: { D2b: [0.9, { du: 0.8, dz: 5.5, h: 0.2 }] } };
-export const BBOX = [[-2.05, -1.05, -2.05, 2.05, 0.3, 2.05], [-2.0, 0, -0.45, 2.0, 2.85, 0.45]];
+export const BBOX = [[-2.05, -1.05, -2.05, 2.05, 0.3, 2.05], [-2.0, 0, -0.45, 2.0, 2.92, 0.45]];
 export function make({ THREE, Builder, M, BOX, island, tube, gear, lathe, lin, sm, clamp, alongPoly, PAL }, { lite }) {
   const b = new Builder(), mb = new Builder(), V = (x, y, z) => new THREE.Vector3(x, y, z), C = PAL.cyan, A = PAL.amber, P = PAL.pink;
   island(b, { R: 2.05, depth: 0.95, seed: 4, topCol: lin('#2b2266') });

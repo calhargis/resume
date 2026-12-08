@@ -225,11 +225,11 @@ main > #resume { min-height: calc(100svh - var(--bar) - var(--foot)); padding: v
   main > section + section { padding-top: 0; }
   main > #resume { min-height: 0; display: block; padding: 40px var(--pad) 56px; }
   /* A scene window: an empty gap between two solid panels; the fixed canvas shows through it. */
-  .win { display: block; position: relative; height: 40svh; }
+  .win { display: block; position: relative; height: var(--win-tall, 40svh); }
   .win--hero { height: var(--hero-win); }
   .win--end { height: 31svh; }   /* fits the last screen whole, above the Resume block and the footer */
-  .win--mid { height: 30svh; }
-  .win--mid[data-win="D4a"], .win--mid[data-win="K2"], .win--mid[data-win="K3"], .win--mid[data-win="K4"], .win--mid[data-win="D5c"], .win--mid[data-win="D7c"] { height: 40svh; }   /* publish B (FIXES-W5 ruling 1): the four Kingsley worlds and the screen (FIXES-W6 G4) need the full height beside the line; round C fix: the GitHub world too (137 px in 30svh was small on a phone) */
+  .win--mid { height: var(--win-mid, 30svh); }
+  .win--mid[data-win="D4a"], .win--mid[data-win="K2"], .win--mid[data-win="K3"], .win--mid[data-win="K4"], .win--mid[data-win="D5c"], .win--mid[data-win="D7c"] { height: var(--win-tall, 40svh); }   /* publish B (FIXES-W5 ruling 1): the four Kingsley worlds and the screen (FIXES-W6 G4) need the full height beside the line; round C fix: the GitHub world too (137 px in 30svh was small on a phone) */
   .win::before, .win::after { content: ""; position: absolute; left: 0; right: 0; height: 28px; pointer-events: none; }
   .win::before { top: 0; background: linear-gradient(180deg, var(--night), rgba(13, 2, 33, 0)); }
   .win::after { bottom: 0; background: linear-gradient(0deg, var(--night), rgba(13, 2, 33, 0)); }
@@ -246,7 +246,7 @@ main > #resume { min-height: calc(100svh - var(--bar) - var(--foot)); padding: v
   .win { pointer-events: auto; touch-action: pan-y; }
 }
 @media (max-width: 699.98px) {
-  :root { --hero-win: clamp(200px, 30svh, 280px); }
+  :root { --hero-win: clamp(200px, 30svh, 280px); --win-tall: max(40svh, min(300px, 50svh, 77vw)); --win-mid: max(30svh, min(225px, 37.5svh, 57.7vw)); }   /* round D (HQ): a phone browser shows less height than the screen (an iPhone in Safari: about 664 px of 844). The scene windows keep a floor (300 and 225 px; never over half the visible height or the tested share of the width), so the worlds are not shrunk. No effect where 40svh is 300 px or more. */
   main > section.hero { padding-bottom: 64px; }   /* the tablet uses 24px; the phone keeps its rhythm (and its proof stops) */
   body { font-size: 16px; }
   h1 { font-size: 44px; margin-left: -2px; margin-top: 10px; }
@@ -268,6 +268,10 @@ main > #resume { min-height: calc(100svh - var(--bar) - var(--foot)); padding: v
   .footer__line { font-size: 22px; }
   .footer__links { gap: 0 24px; }
   .stage-controls button { padding: 0 14px; }
+}
+/* A phone on its side (round D): each scene window 196 px tall. That is under SHORT_WIN (emblems.js), which selects the short scale and margins. */
+@media (max-width: 1023.98px) and (max-height: 500px) {
+  .win:not(.win--hero):not(.win--end) { height: 196px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

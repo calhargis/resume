@@ -1,7 +1,7 @@
 // City of Orem (OBJECTS 3.1): dusk on the city hall. p lights the lamps from the edge of town, the streets, the town's
 export const ID = 'orem', CARD = 'D1b';
 export const PLACE = { at: { du: -0.5, dz: 0, h: 6.8 }, scale: 1.15, tilt: 0.24, bob: 0.06, sway: 0.1, win: { D1: [0, { du: -3.4, dz: 2, h: -0.8 }] } };
-export const BBOX = [[-2.35, -2.0, -2.35, 2.35, 0.3, 2.35], [-2.0, 0, -2.0, 2.0, 2.0, 1.0]];
+export const BBOX = [[-2.35, -2.0, -2.35, 2.35, 0.41, 2.35], [-2.06, 0, -2.04, 2.06, 2.19, 1.0]];
 export function make({ THREE, Builder, M, BOX, island, extrude, lin, sm, fract, alongPoly, PAL }) {
   const b = new Builder(), e = new Builder(false), Z = -0.35, Y = 0.3, A = PAL.amber, H = Math.PI / 2, T = THREE;
   const X = (x, y, z, w, h, d, c) => b.add(BOX, M(x, y, z, w, h, d), c);

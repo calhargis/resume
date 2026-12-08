@@ -4,7 +4,7 @@
 // layout. Clock: a cursor blinks in the search bar.
 export const ID = 'front', CARD = 'D2a';
 export const PLACE = { at: { du: 6, dz: -10, h: 4.6 }, scale: 1.55, tilt: 0.16, bob: 0.05, sway: 0.06, win: { D2b: [1.0, { du: -5.5, dz: 1.5, h: -1.7 }] } };
-export const BBOX = [[-2.1, -1.25, -2.1, 2.1, 0.45, 2.1], [-1.78, 0.3, -0.65, 1.78, 2.87, -0.45], [-1.95, 0.0, 0.3, 1.75, 1.7, 1.0]];
+export const BBOX = [[-2.1, -1.25, -2.1, 2.1, 0.56, 2.1], [-1.78, 0.3, -0.65, 1.78, 2.87, -0.45], [-1.95, 0.0, 0.3, 1.75, 1.7, 1.03]];
 export function make({ THREE, Builder, M, BOX, island, slab, lin, sm, PAL }, { lite }) {
   const b = new Builder(), e = new Builder(false), Z = -0.55, DY = 0.25, F = Z + 0.072, P = PAL.pink, C = PAL.cyan, A = PAL.amber, V = lin('#b48cff'), W = PAL.text;
   island(b, { shape: 'terrace', R: 2.1, depth: 1.15, H: 0.18, seed: 3, topCol: lin('#2a2264') });

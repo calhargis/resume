@@ -2,7 +2,7 @@
 // at the back. p: residents move in round the ring (a light walks from the office to each door, the home lights), the office last.
 export const ID = 'kingsley', CARD = 'D4a';
 export const PLACE = { at: { du: 2.2, dz: -7.5, h: 3.2 }, scale: 1.4, tilt: 0.2, bob: 0.05, sway: 0.08, win: { D4a: [1.2, { du: -5.8, dz: -3, h: -0.65 }] } };
-export const BBOX = [[-2.02, -0.3, -2.02, 2.02, 0.4, 2.02], [-1.2, -0.9, -1.2, 1.2, -0.3, 1.2], [-1.9, 0.2, -1.9, 1.9, 0.95, 1.9], [-0.62, 0.3, -1.7, 0.62, 1.72, -1.0]];
+export const BBOX = [[-2.02, -0.3, -2.02, 2.02, 0.4, 2.02], [-1.2, -0.9, -1.2, 1.2, -0.3, 1.2], [-1.9, 0.2, -1.9, 1.9, 0.95, 1.9], [-0.62, 0.3, -1.7, 0.62, 1.72, -1.0], [-1.63, -0.49, -1.54, 1.61, -0.3, 1.64]];
 export function make({ THREE, Builder, M, BOX, island, extrude, lin, sm, fract, PAL }, { lite }) {
   const T = THREE, b = new Builder(), e = new Builder(false), R = 2.02, A = PAL.amber, PI = Math.PI;
   const green = lin('#1d4a5c'), path = lin('#4a3c8a'), grd = lin('#3a4590');
