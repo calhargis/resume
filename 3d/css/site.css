@@ -229,7 +229,7 @@ main > #resume { min-height: calc(100svh - var(--bar) - var(--foot)); padding: v
   .win--hero { height: var(--hero-win); }
   .win--end { height: 31svh; }   /* fits the last screen whole, above the Resume block and the footer */
   .win--mid { height: 30svh; }
-  .win--mid[data-win="D4a"], .win--mid[data-win="K2"], .win--mid[data-win="K3"], .win--mid[data-win="K4"], .win--mid[data-win="D5c"] { height: 40svh; }   /* publish B (FIXES-W5 ruling 1): the four Kingsley worlds and the screen (FIXES-W6 G4) need the full height beside the line */
+  .win--mid[data-win="D4a"], .win--mid[data-win="K2"], .win--mid[data-win="K3"], .win--mid[data-win="K4"], .win--mid[data-win="D5c"], .win--mid[data-win="D7c"] { height: 40svh; }   /* publish B (FIXES-W5 ruling 1): the four Kingsley worlds and the screen (FIXES-W6 G4) need the full height beside the line; round C fix: the GitHub world too (137 px in 30svh was small on a phone) */
   .win::before, .win::after { content: ""; position: absolute; left: 0; right: 0; height: 28px; pointer-events: none; }
   .win::before { top: 0; background: linear-gradient(180deg, var(--night), rgba(13, 2, 33, 0)); }
   .win::after { bottom: 0; background: linear-gradient(0deg, var(--night), rgba(13, 2, 33, 0)); }
