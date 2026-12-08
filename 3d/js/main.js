@@ -52,7 +52,7 @@ const KEYS = [
   { id: 'KHb', z: -13, eye: [-4, 21.3, 7], tgt: [-1, 13.4, -35], fov: 44, anchor: 'D4a', at: 0.5 },
   { id: 'D4a', z: -20, rel: [-6, 9.6, 15], rtg: [1, -2.6, -12] },                        // Kingsley primary: the broad landing, the terraces climbing the bend behind it
   { id: 'K2', z: -31, rel: [6, 12, 12], rtg: [-1.5, -3, -11] },                          // three terraces round the bend, seen from the inner bank
-  { id: 'K3', z: -40, rel: [7, 12, 12], rtg: [-1.5, -3, -11] },
+  { id: 'K3', z: -40, rel: [7, 12, 12], rtg: [0.5, -3, -11] },                          // pb-fix: aim 2 right of publish A's (-1.5) so the K3 world gets the middle of its frame
   { id: 'K4', z: -49, rel: [8, 12, 11], rtg: [-2, -3, -11] },
   { id: 'D3', z: -55, eye: [15, 27, -32], tgt: [6, 8.7, -80], fov: 46 },              // Earlier experience: from the outer bank of the Kingsley apex, the head in the lower middle, the wells swinging back left ahead, far ranges and haze closing the top (S-3; the top edge stays 2.6 degrees above the horizon, under the sun's disc: no sun)
   { id: 'D3b', z: -57, eye: [15, 26.8, -33], tgt: [6, 8.6, -81], fov: 46, anchor: 'D4b', at: 0.5 },
@@ -60,12 +60,12 @@ const KEYS = [
   { id: 'D4c', z: -69, rel: [-2.2, 8.6, 14], rtg: [0, -2.6, -14] },
   { id: 'D4d', z: -76.5, rel: [2.2, 8.6, 14], rtg: [0, -2.6, -14] },
   { id: 'D5', z: -86, eye: [-1, 20.0, -66], tgt: [-1, 8.2, -92.5], fov: 46 },          // across the bowl and its six posts to the far rim (pitch 24 degrees)
-  { id: 'D5b', z: -93, eye: [-1, 20.0, -68], tgt: [-1, 8.2, -93.5], fov: 46 },
-  { id: 'D5c', z: -97, eye: [1.0, 19.5, -70], tgt: [1.5, 8.2, -96], fov: 46 },
+  { id: 'D5b', z: -93, eye: [-1, 20.0, -68], tgt: [-3.5, 8.2, -93.5], fov: 46 },
+  { id: 'D5c', z: -97, eye: [1.0, 19.5, -70], tgt: [1.5, 9.6, -96], fov: 46 },
   { id: 'D6', z: -104, eye: [0, 17.0, -92], tgt: [0, 6.0, -126] },                      // from the crest down into the projects valley (no sun from D4 to D10)
   { id: 'D7a', z: -112, rel: [7, 5.2, 6], rtg: [-1, -0.2, -8] },                      // low side views across the three bowls
-  { id: 'D7b', z: -121, rel: [-7, 7.0, 9], rtg: [2.5, -1.2, -10] },
-  { id: 'D7c', z: -130, rel: [-6, 7.5, 10], rtg: [1, -1.5, -11] },   // resume-v2: from the inner bank (was rel [7, 5.2, 6], rtg [-1, -0.2, -8]): the papers neck ahead stays in view round the bend
+  { id: 'D7b', z: -121, rel: [-4, 7, 10.5], rtg: [5.3, -0.8, -8] },   // worlds (F): from behind on the outer bank: the head, its pin and the bend ahead in frame, the right side open for the world (was rel [-7, 5.2, 6], rtg [1, -0.2, -8]: the head and the pin were out of frame)
+  { id: 'D7c', z: -130, rel: [-6, 7.5, 10], rtg: [1, -1.5, -11] },   // publish A's camera exactly (pb-gate finding 1: the V canyon and the papers neck ahead); the GitHub world sits on the upper-right outer wall
   { id: 'D8', z: -138, eye: [-0.6, 14.2, -124], tgt: [0.6, 2.3, -164], at: 0.74 },    // the gate, as the Publications heading comes in
   { id: 'D9', z: -160, eye: [1.5, 15.5, -142], tgt: [0, 2.4, -169], fov: 44, at: 0.62 },   // the split: held from paper 1 ...
   { id: 'D9b', z: -168, eye: [1.2, 15.4, -142.5], tgt: [0, 2.4, -169], fov: 44 },         // ... to the end of paper 2
@@ -292,7 +292,7 @@ async function start() {
   const mol = buildMolecule();
   scene.add(mol.group);
   // floating emblems, one per step (emblems.js): five shared draw objects, none drawn while no emblem shows
-  const emb = buildEmblems({ grid, keys: KEYS, keyIndex: KEY_INDEX, lite: TIER === 'lite', reduced, glow: { scale: Q.glow, halo: Q.post ? 1 : 1.3, core: Q.post ? 3.5 : 2.0 } });
+  const emb = buildEmblems({ grid, keys: KEYS, keyIndex: KEY_INDEX, lite: TIER === 'lite', reduced, terrain: terrain.mat.uniforms, scroll: scrollMap });
   scene.add(emb.group);
   const sunLight = new THREE.DirectionalLight(COL.sun, 2.4), hemi = new THREE.HemisphereLight('#6a58c8', '#1a0a3a', 1.6);
   const front = new THREE.DirectionalLight('#d8ceff', 1.5); front.position.set(-6, 9, 20);   // lights the molecule from the viewer's side
@@ -563,7 +563,7 @@ async function start() {
         winPose.fov = 2 * Math.atan(Math.tan(winPose.fov * Math.PI / 360) * full / r.height) * 180 / Math.PI;
         setCamera(winPose, r.width / full);
         setRes(r.width * pr, full * pr);
-        if (!warm) emb.updateWin(w.key, t, dt, r.height, r.width);   // this window's emblems, before its render
+        if (!warm) emb.updateWin(w.key, t, dt, r.height, r.width, w.travel);   // this window's emblems, before its render
         sky.mat.uniforms.uArc.value = sunArc(40, full);
         // the camera frames the whole window (plus overscan); the viewport is that box, the scissor its visible part
         renderer.setViewport(r.left, cssSize.h - (r.bottom + WIN_OVERSCAN), r.width, full);
@@ -773,6 +773,7 @@ async function start() {
     window.__emblemRecheck = runCheck;
     window.__emblemRects = () => emb.rects(camera, cssSize.w, cssSize.h);   // the scroll sweep (dev)
   }
+  if (params.has('dev')) window.__dev = { scrollMap, emb, camera, css: cssSize, keys: KEYS, sparks: (on) => { for (const m of [trails.mesh, glows.mesh, calm && calm.lines.mesh]) if (m) m.visible = on; invalidate(); } };   // dev only: the worlds' story stills and pace (work/kit)
   if (!document.hidden) run();                            // the scene draws under the fading cover
   uncover().then(() => { window.__CONCEPT_READY = true; });   // LOADER 9: the flag is set once the cover is gone
 }
